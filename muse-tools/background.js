@@ -25,25 +25,64 @@ async function checkSharedFolderVersion() {
     if (!response.ok) return;
     const diskManifest = await response.json();
     const loadedVersion = chrome.runtime.getManifest().version;
-    if (diskManifest.version && diskManifest.version !== loadedVersion) chrome.runtime.reload();
+    if (diskManifest.version && diskManifest.version !== loadedVersion) {
+      // 새 뒷단이 버전 변경을 알아채 뮤즈 페이지를 새로고침할 수 있게 옛 버전을 남긴다.
+      try { await chrome.storage.local.set({ museToolsLoadedVersion: loadedVersion }); } catch {}
+      chrome.runtime.reload();
+    }
   } catch {
     // A temporary read failure should not interrupt the extension.
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+// 확장 버전이 바뀌면 열려 있는 뮤즈 페이지를 자동으로 새로고침한다.
+// 옛 내용 스크립트는 확장 교체 뒤 끊기므로 뒷단이 탭을 직접 새로고침한다.
+let versionRefreshRunning = false;
+async function refreshMusePagesOnVersionChange(details) {
+  if (versionRefreshRunning) return;
+  versionRefreshRunning = true;
+  try {
+    const currentVersion = chrome.runtime.getManifest().version;
+    const stored = await chrome.storage.local.get({ museToolsLoadedVersion: "", museToolsVersionRefreshFor: "" });
+    // 이 기록이 없던 옛 버전에서 올라온 경우 설치 알림의 이전 버전을 쓴다.
+    const previousVersion = details?.previousVersion || stored.museToolsLoadedVersion || "";
+    if (!previousVersion || previousVersion === currentVersion) {
+      await chrome.storage.local.set({ museToolsLoadedVersion: currentVersion });
+      return;
+    }
+    const refreshKey = `${previousVersion}->${currentVersion}`;
+    if (stored.museToolsVersionRefreshFor === refreshKey) {
+      await chrome.storage.local.set({ museToolsLoadedVersion: currentVersion });
+      return;
+    }
+    // 먼저 기록해 뒷단이 다시 깨어나도 같은 버전으로 또 새로고침하지 않는다.
+    await chrome.storage.local.set({ museToolsLoadedVersion: currentVersion, museToolsVersionRefreshFor: refreshKey });
+    const tabs = await chrome.tabs.query({ url: "https://muse.ai/*" });
+    for (const tab of tabs) {
+      if (tab?.id) { try { await chrome.tabs.reload(tab.id); } catch {} }
+    }
+  } catch {
+    // 새로고침 실패가 확장 동작을 막지 않는다.
+  } finally {
+    versionRefreshRunning = false;
+  }
+}
+
+chrome.runtime.onInstalled.addListener((details) => {
   ensureSharedFolderCheck();
   ensureWakeCheck();
+  refreshMusePagesOnVersionChange(details);
   checkSharedFolderVersion();
 });
 
-chrome.runtime.onStartup.addListener(() => { ensureSharedFolderCheck(); ensureWakeCheck(); });
+chrome.runtime.onStartup.addListener(() => { ensureSharedFolderCheck(); ensureWakeCheck(); refreshMusePagesOnVersionChange(); });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === SHARED_FOLDER_CHECK) checkSharedFolderVersion();
   if (alarm.name === WAKE_CHECK) { signalWakeCheck(); retryAutoOffUsage().catch(() => {}); }
 });
 ensureSharedFolderCheck();
 ensureWakeCheck();
+refreshMusePagesOnVersionChange();
 
 const DEFAULT_USAGE_SERVER = "http://100.90.0.1:18090";
 // 예전에 저장된 center 주소는 기본 IP 주소로 바꿔 표·전송에 쓴다.
@@ -131,12 +170,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const bases = (Array.isArray(message.bases) && message.bases.length ? message.bases : [DEFAULT_USAGE_SERVER])
       .map((b) => normalizeUsageServer(b));
     let failReason = "connection";
+    let failDetail = "";
     for (const base of bases) {
       try {
         // 허락이 없으면 연결 실패와 구분해 이유를 남긴다.
         let permitted = true;
-        try { permitted = await chrome.permissions.contains({ origins: [new URL(base).origin + "/*"] }); } catch { permitted = false; }
-        if (!permitted) { failReason = "permission"; continue; }
+        try { permitted = await chrome.permissions.contains({ origins: [new URL(base).origin + "/*"] }); } catch (e) { permitted = false; failDetail = e?.message || String(e); }
+        if (!permitted) { failReason = "permission"; failDetail = failDetail || new URL(base).origin + " 허락 없음"; continue; }
         // 뒷단(service worker)에서 불러온다. https 페이지에서 http 주소를 직접 부르면 막힐 수 있다.
         // 주소가 안 닿아 오래 걸리면 시간 제한으로 끊고 다음 주소로 넘어간다.
         const controller = new AbortController();
@@ -147,18 +187,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ? await fetch(base + "/usage", { method: "GET", cache: "no-store", signal: controller.signal })
             : await fetch(base + "/names", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message.names || {}), signal: controller.signal });
         } finally { clearTimeout(timer); }
-        if (!res.ok) { failReason = "connection"; continue; }
-        const data = message.type.endsWith("-get") ? await res.json().catch(() => null) : null;
+        if (!res.ok) { failReason = "http"; failDetail = `HTTP ${res.status} ${res.statusText || ""}`.trim(); continue; }
+        let data = null;
         if (message.type.endsWith("-get")) {
-          const rows = data?.usage || data?.names || data?.items || data?.rows || data;
+          const text = await res.text();
+          try { data = text ? JSON.parse(text) : null; }
+          catch (e) { failReason = "parse"; failDetail = `${e?.message || e} / 응답 앞부분: ${text.slice(0, 80)}`; continue; }
+          const rows = data?.usage ?? data?.names ?? data?.items ?? data?.rows ?? data?.data ?? data;
           const count = Array.isArray(rows) ? rows.length : (rows && typeof rows === "object" ? Object.keys(rows).length : 0);
-          if (!count) { failReason = "empty"; continue; }
+          if (!count) {
+            failReason = "empty";
+            failDetail = `서버 응답은 왔으나 행 0개, 최상위 항목: ${data && typeof data === "object" ? Object.keys(data).join(",") || "없음" : typeof data}`;
+            continue;
+          }
+          sendResponse({ ok: true, base, data, count });
+          return;
         }
         sendResponse({ ok: true, base, data });
         return;
-      } catch { failReason = "connection"; }
+      } catch (e) {
+        if (e?.name === "AbortError") { failReason = "timeout"; failDetail = "5초 안에 응답 없음"; }
+        else { failReason = "connection"; failDetail = `${e?.name || "Error"}: ${e?.message || e}`; }
+      }
     }
-    sendResponse({ ok: false, reason: failReason });
+    sendResponse({ ok: false, reason: failReason, detail: failDetail });
   })();
   return true;
 });

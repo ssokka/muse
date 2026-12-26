@@ -2,7 +2,23 @@
   const safeStorageGet = (...args) => { const cb = typeof args.at(-1) === "function"; try { const r = chrome.storage.local.get(...args); if (r && typeof r.catch === "function") return cb ? r.catch(() => undefined) : r; return r; } catch (e) { return cb ? undefined : Promise.reject(e); } };
   const safeStorageSet = (...args) => { try { const r = chrome.storage.local.set(...args); if (r && typeof r.catch === "function") return r.catch(() => undefined); return r; } catch { return Promise.resolve(); } };
   // 확장 교체 뒤 끊긴 옛 코드에서는 메시지가 실패해도 오류를 내지 않고 조용히 멈춘다.
-  const safeSendMessage = (...args) => { try { const r = chrome.runtime.sendMessage(...args); if (r && typeof r.catch === "function") return r.catch(() => undefined); return r; } catch { return Promise.resolve(undefined); } };
+  // 뒷단 응답을 콜백으로 받아, 응답이 없으면 이유까지 돌려준다.
+  // (약속 방식만 쓰면 응답이 끊겼을 때 이유 없이 비어 표가 연결 실패로만 보였다.)
+  const safeSendMessage = (message) => new Promise((resolve) => {
+    let settled = false;
+    const done = (value) => { if (!settled) { settled = true; resolve(value); } };
+    try {
+      const r = chrome.runtime.sendMessage(message, (res) => {
+        let err = null;
+        try { err = chrome.runtime.lastError; } catch (e) { err = e; }
+        if (err) { done({ ok: false, reason: "no-response", detail: err.message || String(err) }); return; }
+        if (res === undefined) { done({ ok: false, reason: "no-response", detail: "뒷단이 응답 없이 끝남" }); return; }
+        done(res);
+      });
+      if (r && typeof r.catch === "function") r.catch((e) => done({ ok: false, reason: "no-response", detail: e?.message || String(e) }));
+    } catch (e) { done({ ok: false, reason: "no-response", detail: e?.message || String(e) }); }
+    setTimeout(() => done({ ok: false, reason: "no-response", detail: "뒷단 응답 15초 시간 초과" }), 15000);
+  });
   const safeOnChanged = (fn) => { try { chrome.storage.onChanged.addListener(fn); } catch {} };
   const safeOnMessage = (fn) => { try { chrome.runtime.onMessage.addListener(fn); } catch {} };
   if (window.__museToolsSettings) return;
@@ -10,6 +26,7 @@
 
   const DEFAULTS = {
     museToolsGlobalPaused: false,
+    museToolsAutoAcceptEnabled: null,
     museToolsApprovalEnabled: true,
     museToolsFileAcceptEnabled: true,
     museToolsUsageSendEnabled: true,
@@ -48,9 +65,24 @@
   gear.style.cssText = "width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#eee;display:grid;place-items:center;cursor:pointer;padding:0;z-index:2147483647";
   gear.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
   document.documentElement.appendChild(gear);
-  const iconDivider = document.createElement("div");
+  let iconDivider = document.createElement("div");
   iconDivider.id = "muse-tools-icon-divider";
   iconDivider.style.cssText = "width:28px;height:1px;background:#555;margin:4px auto;flex:none";
+  let iconDividerCloneSignature = "";
+  // 기본 구분선을 그대로 복사해 우리 자리에 쓴다. 색·여백은 직접 정하지 않는다.
+  function refreshIconDivider() {
+    const source = document.querySelector('[data-testid="hatch-spaces-dock-divider"]');
+    if (!source || source === iconDivider || source.closest("#muse-tools-settings-panel")) return;
+    const signature = source.outerHTML;
+    if (signature === iconDividerCloneSignature && iconDivider.dataset.museToolsDividerClone === "1") return;
+    const clone = source.cloneNode(true);
+    clone.removeAttribute("data-testid");
+    clone.id = "muse-tools-icon-divider";
+    clone.dataset.museToolsDividerClone = "1";
+    if (iconDivider.isConnected) iconDivider.replaceWith(clone);
+    iconDivider = clone;
+    iconDividerCloneSignature = signature;
+  }
 
   let savedCircle = null;
   function attachUsageCircle() {
@@ -81,6 +113,7 @@
   }
 
   function placeIcons() {
+    refreshIconDivider();
     const dock = document.querySelector('[data-hatch-dock-primary-list]');
     const chat = document.querySelector('[data-testid="hatch-nav-chat"]') || document.querySelector('[data-hatch-system-lottie-poster="SystemChat"]')?.closest('a');
     const circle = attachUsageCircle();
@@ -98,7 +131,9 @@
     if (!parent) return;
     gear.style.position = "static"; gear.style.width = "44px"; gear.style.height = "44px"; gear.style.minWidth = "44px"; gear.style.minHeight = "44px"; gear.style.display = "grid"; gear.style.placeItems = "center"; gear.style.background = "transparent"; gear.style.margin = "6px auto"; gear.style.flex = "none"; gear.style.visibility = "visible"; gear.style.opacity = "1"; gear.style.alignSelf = "center";
     if (circle) { circle.style.position = "relative"; circle.style.left = "auto"; circle.style.bottom = "auto"; circle.style.width = "28px"; circle.style.height = "28px"; circle.style.minWidth = "28px"; circle.style.minHeight = "28px"; circle.style.margin = "14px auto"; circle.style.alignSelf = "center"; circle.style.display = "flex"; circle.style.flex = "none"; circle.style.visibility = "visible"; circle.style.opacity = "1"; circle.style.boxSizing = "border-box"; circle.style.border = "1.75px solid #ddd"; }
-    iconDivider.style.position = "static"; iconDivider.style.flex = "none"; iconDivider.style.visibility = "visible"; iconDivider.style.opacity = "1"; iconDivider.style.alignSelf = "center";
+    if (iconDivider.dataset.museToolsDividerClone !== "1") {
+      iconDivider.style.position = "static"; iconDivider.style.flex = "none"; iconDivider.style.visibility = "visible"; iconDivider.style.opacity = "1"; iconDivider.style.alignSelf = "center";
+    }
     const order = [circle, gear, iconDivider].filter(Boolean);
     const anchorIndex = anchor ? [...parent.children].indexOf(anchor) : parent.children.length;
     const inPlace = order.every((node, i) => parent.children[anchorIndex - order.length + i] === node);
@@ -226,10 +261,11 @@
     const say = (text) => { status.textContent = text; };
 
     bodyBox.appendChild(el("div", "margin:8px 0;border-top:1px solid #3a3a3a"));
-    bodyBox.appendChild(switchRow("승인 자동 수락", cfg.museToolsApprovalEnabled,
-      (on) => safeStorageSet({ museToolsApprovalEnabled: on, ...(on ? { museToolsGlobalPaused: false } : {}) })));
-    bodyBox.appendChild(switchRow("파일 자동 수락", cfg.museToolsFileAcceptEnabled,
-      (on) => safeStorageSet({ museToolsFileAcceptEnabled: on, ...(on ? { museToolsGlobalPaused: false } : {}) })));
+    const autoAcceptOn = cfg.museToolsAutoAcceptEnabled != null
+      ? Boolean(cfg.museToolsAutoAcceptEnabled)
+      : Boolean(cfg.museToolsApprovalEnabled) && Boolean(cfg.museToolsFileAcceptEnabled);
+    bodyBox.appendChild(switchRow("자동 수락", autoAcceptOn,
+      (on) => safeStorageSet({ museToolsAutoAcceptEnabled: on, museToolsApprovalEnabled: on, museToolsFileAcceptEnabled: on, ...(on ? { museToolsGlobalPaused: false } : {}) })));
     bodyBox.appendChild(el("div", "margin:8px 0;border-top:1px solid #3a3a3a"));
     const noticeBox = el("div", "margin:0");
     noticeBox.appendChild(el("h3", "margin:0 0 4px;font-size:13px;color:#fff", "공지"));
@@ -355,18 +391,26 @@
     async function loadNames() {
       namesBox.replaceChildren(el("p", "color:#bbb;font-size:12px", "뮤즈 사용량 불러오는 중…"));
       const failReasons = [];
-      const noteReason = (reason) => { if (reason && !failReasons.includes(reason)) failReasons.push(reason); };
+      const noteReason = (base, reason, detail) => {
+        const text = `${base}: ${reason}${detail ? " (" + detail + ")" : ""}`;
+        if (!failReasons.includes(text)) failReasons.push(text);
+      };
       for (const base of usageBases()) {
         try {
           const res = await safeSendMessage({ type: "muse-tools-usage-names-get", bases: [base] });
-          if (!res?.ok) { noteReason(res?.reason || "connection"); continue; }
+          if (!res?.ok) { noteReason(base, res?.reason || "connection", res?.detail); continue; }
           const rawData = res.data;
-          const data = rawData?.usage || rawData?.names || rawData?.items || rawData?.rows || rawData;
+          const data = rawData?.usage ?? rawData?.names ?? rawData?.items ?? rawData?.rows ?? rawData?.data ?? rawData;
+          const normalizeRow = (row) => (row && typeof row === "object" ? row : { value: row });
           const entries = (Array.isArray(data)
-            ? data.map((row) => [row.id || row.address || row.url || "", row])
-            : Object.entries(data || {})).filter(([id]) => id);
+            ? data.map((row, index) => [row?.id || row?.address || row?.url || row?.key || row?.name || row?.label || String(index), normalizeRow(row)])
+            : Object.entries(data || {}).map(([id, row]) => [id, normalizeRow(row)])).filter(([id]) => id !== "");
           // 빈 응답이면 표를 그리지 않고 다음 주소(기본 주소)로 넘어간다.
-          if (!entries.length) { noteReason("empty"); continue; }
+          if (!entries.length) {
+            const keys = rawData && typeof rawData === "object" ? Object.keys(rawData).join(",") : typeof rawData;
+            noteReason(base, "empty", `응답은 왔으나 행 0개, 최상위 항목: ${keys || "없음"}`);
+            continue;
+          }
           namesBase = res.base || base;
           const table = el("table", "width:100%;border-collapse:collapse;font-size:12px");
           const headRow = document.createElement("tr");
@@ -399,18 +443,18 @@
             }
             try {
               const res = await safeSendMessage({ type: "muse-tools-usage-names-post", bases: [namesBase || usageBases()[0]], names });
-              say(res?.ok ? "이름표를 저장했습니다." : "이름표 저장에 실패했습니다.");
+              say(res?.ok ? "이름표를 저장했습니다." : `이름표 저장에 실패했습니다. 이유: ${res?.reason || "연결 실패"}${res?.detail ? " (" + res.detail + ")" : ""}`);
               if (res?.ok) loadNames();
             } catch { say("이름표 저장에 실패했습니다."); }
           });
           namesBox.replaceChildren(table, el("p", "color:#999;font-size:11px;margin:4px 0", "마지막 갱신 " + new Date().toISOString().slice(0,19).replace("T"," ")), save);
           return;
-        } catch { noteReason("connection"); }
+        } catch (e) { noteReason(base, "connection", e?.name + ": " + (e?.message || e)); }
       }
-      const reasonText = { permission: "허락 없음", connection: "연결 실패", empty: "빈 응답" };
-      const reasons = failReasons.map((r) => reasonText[r] || r).join(", ") || "연결 실패";
+      const reasonText = { permission: "허락 없음", connection: "연결 실패", empty: "빈 응답", "no-response": "뒷단 응답 없음", timeout: "시간 초과", http: "서버 오류 응답", parse: "응답 해석 실패" };
+      const reasons = failReasons.map((r) => r.replace(/: ([a-z-]+)/, (m, code) => ": " + (reasonText[code] || code))).join(" / ") || "연결 실패";
       namesBox.replaceChildren(el("p", "color:#bbb;font-size:12px",
-        "뮤즈 사용량을 불러오지 못했습니다. 이유: " + reasons + (failReasons.includes("permission") ? " — 허락 받기 버튼을 눌러 주세요." : "")));
+        "뮤즈 사용량을 불러오지 못했습니다. 이유: " + reasons + (failReasons.some((r) => r.includes(": permission")) ? " — 허락 받기 버튼을 눌러 주세요." : "")));
       refreshPermitButton();
     }
     loadNames();

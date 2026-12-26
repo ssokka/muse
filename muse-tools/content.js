@@ -353,7 +353,7 @@
     collapse.addEventListener("click", () => setWakePanelCollapsed(true));
     header.append(title, collapse);
     panel.appendChild(header);
-    panel.appendChild(createSwitch("전체 자동화", !globalPaused, "현재 Chrome 프로필의 메인·일반 깨우기와 승인 자동을 함께 멈추거나 다시 켭니다.", () => safeStorageSet({ museToolsGlobalPaused: !globalPaused })));
+    panel.appendChild(createSwitch("전체 자동화", !globalPaused, "현재 Chrome 프로필의 메인·일반 깨우기와 자동 수락을 함께 멈추거나 다시 켭니다.", () => safeStorageSet({ museToolsGlobalPaused: !globalPaused })));
     panel.appendChild(createProfilePanelLine("main", modeFor("main")));
     panel.appendChild(createProfilePanelLine("general", modeFor("general")));
     if (panelNotice) {
