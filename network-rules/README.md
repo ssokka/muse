@@ -1,6 +1,6 @@
 # 뮤즈 네트워크 규칙
 
-버전: 3.11  
+버전: 3.12  
 날짜: 2026-12-26  
 원본: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/README.md  
 실수 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/mistakes.md  
