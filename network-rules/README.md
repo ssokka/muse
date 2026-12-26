@@ -1,11 +1,12 @@
 # 뮤즈 네트워크 규칙
 
-버전: 3.10  
+버전: 3.11  
 날짜: 2026-12-26  
 원본: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/README.md  
 실수 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/mistakes.md  
 변경 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/changes.md  
-새 뮤즈 붙여넣을 글: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/new-muse.md
+새 뮤즈 붙여넣을 글: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/new-muse.md  
+형식: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/formats.md
 
 ## 1. 역할
 
@@ -50,16 +51,14 @@
 - 확인 시점까지 응답이 없으면 팀장뮤즈가 대체 담당을 지정하고 이전 담당에게 중단을 알린다. 무응답은 승인이 아니다.
 
 ## 4. 지시와 보고 형식
-- 지시: 담당자, 검증자, 작업 번호, 해야 할 행동, 대상(기존 파일이 있으면 버전과 전체 해시), 결과물, 검증 항목, 완료 기준, 마감 또는 다음 확인 시점, 승인 경계
-- 보고:
-  - 현재 상태
-  - 완료한 일과 근거
-  - 남은 일, 담당자, 다음 확인 시점
-  - 막힘
-  - 필요한 승인
+- 자세한 틀은 형식 파일 `formats.md`를 따른다. 작업 전에 형식 파일과 실수 기록을 확인한다.
+- 지시 확인 목록: 작업 번호, 담당자, 검증자, 목적, 해야 할 행동, 입력(기준 파일·받는 위치·버전·전체 해시), 범위(바꿀 파일과 안 바꿀 파일, 바뀌면 안 되는 기존 사양), 결과물, 완료 기준, 시험, 멈춤, 마감, 다음 확인 시점, 승인 경계
+- 보고 확인 목록: 작업 번호, 상태, 결과물(파일명·버전·전체 해시·위치), 완료 기준 확인, 시험 결과, 미시험, 실수 기록 확인, 막힘, 필요한 승인, 시간
+- 항목이 빠진 지시와 보고는 받지 않고 돌려보낸다. 검증자는 항목이 하나라도 없으면 부적합으로 판정한다.
 - 상태: 시작 전, 진행 중, 결과 대기, 막힘, 제출 완료, 검증 완료
-- 완료한 일이나 필요한 승인이 없으면 "없음", 확인하지 못한 것은 "미확인"으로 적는다.
+- 없으면 "없음", 확인하지 못한 것은 "미확인", 해당 없으면 "해당 없음"으로 적는다.
 - 접수 답글이나 계획만으로 시작 또는 완료라고 하지 않는다.
+- 주인님 보고는 형식 파일의 카드 형식을 따른다.
 
 ## 5. 보고 경로와 시점
 - 팀 작업의 파일, 보고, 승인 요청은 AI 개발 방에서만 주고받고, 자기 주인님 채팅에 중복으로 남기지 않는다.
