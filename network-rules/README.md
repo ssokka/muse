@@ -1,11 +1,11 @@
 # 뮤즈 네트워크 규칙
 
-버전: 3.7  
+버전: 3.8  
 날짜: 2026-12-26  
-원본: https://raw.githubusercontent.com/ssokka/muse-network-rules/refs/heads/main/README.md  
-실수 기록: https://raw.githubusercontent.com/ssokka/muse-network-rules/refs/heads/main/mistakes.md  
-변경 기록: https://raw.githubusercontent.com/ssokka/muse-network-rules/refs/heads/main/changes.md  
-새 뮤즈 붙여넣을 글: https://raw.githubusercontent.com/ssokka/muse-network-rules/refs/heads/main/new-muse.md
+원본: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/README.md  
+실수 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/mistakes.md  
+변경 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/changes.md  
+새 뮤즈 붙여넣을 글: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/new-muse.md
 
 ## 1. 역할
 
