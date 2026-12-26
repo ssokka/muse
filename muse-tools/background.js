@@ -130,8 +130,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     const bases = (Array.isArray(message.bases) && message.bases.length ? message.bases : [DEFAULT_USAGE_SERVER])
       .map((b) => normalizeUsageServer(b));
+    let failReason = "connection";
     for (const base of bases) {
       try {
+        // 허락이 없으면 연결 실패와 구분해 이유를 남긴다.
+        let permitted = true;
+        try { permitted = await chrome.permissions.contains({ origins: [new URL(base).origin + "/*"] }); } catch { permitted = false; }
+        if (!permitted) { failReason = "permission"; continue; }
         // 뒷단(service worker)에서 불러온다. https 페이지에서 http 주소를 직접 부르면 막힐 수 있다.
         // 주소가 안 닿아 오래 걸리면 시간 제한으로 끊고 다음 주소로 넘어간다.
         const controller = new AbortController();
@@ -142,18 +147,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ? await fetch(base + "/usage", { method: "GET", cache: "no-store", signal: controller.signal })
             : await fetch(base + "/names", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message.names || {}), signal: controller.signal });
         } finally { clearTimeout(timer); }
-        if (!res.ok) continue;
+        if (!res.ok) { failReason = "connection"; continue; }
         const data = message.type.endsWith("-get") ? await res.json().catch(() => null) : null;
         if (message.type.endsWith("-get")) {
           const rows = data?.usage || data?.names || data?.items || data?.rows || data;
           const count = Array.isArray(rows) ? rows.length : (rows && typeof rows === "object" ? Object.keys(rows).length : 0);
-          if (!count) continue;
+          if (!count) { failReason = "empty"; continue; }
         }
         sendResponse({ ok: true, base, data });
         return;
-      } catch {}
+      } catch { failReason = "connection"; }
     }
-    sendResponse({ ok: false });
+    sendResponse({ ok: false, reason: failReason });
   })();
   return true;
 });

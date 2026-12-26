@@ -97,7 +97,7 @@
     }
     if (!parent) return;
     gear.style.position = "static"; gear.style.width = "44px"; gear.style.height = "44px"; gear.style.minWidth = "44px"; gear.style.minHeight = "44px"; gear.style.display = "grid"; gear.style.placeItems = "center"; gear.style.background = "transparent"; gear.style.margin = "6px auto"; gear.style.flex = "none"; gear.style.visibility = "visible"; gear.style.opacity = "1"; gear.style.alignSelf = "center";
-    if (circle) { circle.style.position = "relative"; circle.style.left = "auto"; circle.style.bottom = "auto"; circle.style.width = "28px"; circle.style.height = "28px"; circle.style.minWidth = "28px"; circle.style.minHeight = "28px"; circle.style.margin = "14px auto"; circle.style.alignSelf = "center"; circle.style.display = "flex"; circle.style.flex = "none"; circle.style.visibility = "visible"; circle.style.opacity = "1"; }
+    if (circle) { circle.style.position = "relative"; circle.style.left = "auto"; circle.style.bottom = "auto"; circle.style.width = "28px"; circle.style.height = "28px"; circle.style.minWidth = "28px"; circle.style.minHeight = "28px"; circle.style.margin = "14px auto"; circle.style.alignSelf = "center"; circle.style.display = "flex"; circle.style.flex = "none"; circle.style.visibility = "visible"; circle.style.opacity = "1"; circle.style.boxSizing = "border-box"; circle.style.border = "1.75px solid #ddd"; }
     iconDivider.style.position = "static"; iconDivider.style.flex = "none"; iconDivider.style.visibility = "visible"; iconDivider.style.opacity = "1"; iconDivider.style.alignSelf = "center";
     const order = [circle, gear, iconDivider].filter(Boolean);
     const anchorIndex = anchor ? [...parent.children].indexOf(anchor) : parent.children.length;
@@ -155,7 +155,7 @@
   }
 
   function section(title) {
-    const box = el("section", "border-top:1px solid #3a3a3a;padding:10px 0 4px;margin-top:8px");
+    const box = el("section", "border-top:1px solid #3a3a3a;padding:8px 0 0;margin:8px 0 0");
     if (title) box.appendChild(el("h3", "margin:0 0 4px;font-size:13px;color:#fff", title));
     return box;
   }
@@ -225,22 +225,22 @@
     const status = el("p", "min-height:18px;margin:4px 0;color:#cdbfe0;font-size:12px");
     const say = (text) => { status.textContent = text; };
 
-    bodyBox.appendChild(el("div", "margin:10px 0 6px;border-top:1px solid #3a3a3a"));
+    bodyBox.appendChild(el("div", "margin:8px 0;border-top:1px solid #3a3a3a"));
     bodyBox.appendChild(switchRow("승인 자동 수락", cfg.museToolsApprovalEnabled,
       (on) => safeStorageSet({ museToolsApprovalEnabled: on, ...(on ? { museToolsGlobalPaused: false } : {}) })));
     bodyBox.appendChild(switchRow("파일 자동 수락", cfg.museToolsFileAcceptEnabled,
       (on) => safeStorageSet({ museToolsFileAcceptEnabled: on, ...(on ? { museToolsGlobalPaused: false } : {}) })));
-    bodyBox.appendChild(el("div", "margin:6px 0;border-top:1px solid #3a3a3a"));
-    const noticeBox = el("div", "margin:4px 0 2px");
+    bodyBox.appendChild(el("div", "margin:8px 0;border-top:1px solid #3a3a3a"));
+    const noticeBox = el("div", "margin:0");
     noticeBox.appendChild(el("h3", "margin:0 0 4px;font-size:13px;color:#fff", "공지"));
     const noticeInput = document.createElement("input");
     noticeInput.type = "text";
     noticeInput.placeholder = "공지 주소";
     noticeInput.setAttribute("aria-label", "공지 주소");
     noticeInput.value = cfg.museToolsNoticeUrl || "";
-    noticeInput.style.cssText = "width:100%;box-sizing:border-box;padding:6px;border:1px solid #555;border-radius:6px;background:#222;color:#eee";
+    noticeInput.style.cssText = "flex:1;min-width:0;width:auto;box-sizing:border-box;padding:6px;border:1px solid #555;border-radius:6px;background:#222;color:#eee";
     noticeInput.addEventListener("input", () => safeStorageSet({ museToolsNoticeUrl: noticeInput.value.trim() }));
-    const noticeButton = el("button", "margin:6px 0;padding:5px 12px;border:1px solid #89749b;border-radius:6px;background:#4b3a58;color:#fff;cursor:pointer", "적용");
+    const noticeButton = el("button", "flex:none;margin:0;padding:5px 12px;border:1px solid #89749b;border-radius:6px;background:#4b3a58;color:#fff;cursor:pointer", "적용");
     noticeButton.type = "button";
     const noticeStatus = el("p", "min-height:18px;margin:2px 0;color:#cdbfe0;font-size:12px");
     noticeButton.addEventListener("click", async () => {
@@ -280,7 +280,9 @@
         else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
       }, 300);
     });
-    noticeBox.append(noticeInput, noticeButton, noticeStatus);
+    const noticeRow = el("div", "display:flex;align-items:center;gap:6px");
+    noticeRow.append(noticeInput, noticeButton);
+    noticeBox.append(noticeRow, noticeStatus);
     bodyBox.appendChild(noticeBox);
 
     // 사용량 전송 + 뮤즈 사용량 표
@@ -325,6 +327,7 @@
         const res = await safeSendMessage({ type: "muse-tools-request-origin", origin: new URL(value).origin + "/*" });
         say(res?.ok ? "허락을 받았습니다." : "허락을 받지 못했습니다.");
       } catch { say("허락을 받지 못했습니다."); }
+      refreshPermitButton();
       loadNames();
     });
     permitButton.style.display = "none";
@@ -337,6 +340,8 @@
       } catch { permitButton.style.display = ""; }
     };
     serverInput.addEventListener("change", refreshPermitButton);
+    // 설정 열자마자 허락 확인: 없으면 허락 받기 버튼 바로, 있으면 숨김.
+    refreshPermitButton();
     const namesBox = el("div", "margin-top:10px");
     usageBox.appendChild(namesBox);
     window.__museToolsSafeSection(() => bodyBox.appendChild(usageBox));
@@ -349,17 +354,19 @@
     let namesBase = "";
     async function loadNames() {
       namesBox.replaceChildren(el("p", "color:#bbb;font-size:12px", "뮤즈 사용량 불러오는 중…"));
+      const failReasons = [];
+      const noteReason = (reason) => { if (reason && !failReasons.includes(reason)) failReasons.push(reason); };
       for (const base of usageBases()) {
         try {
           const res = await safeSendMessage({ type: "muse-tools-usage-names-get", bases: [base] });
-          if (!res?.ok) continue;
+          if (!res?.ok) { noteReason(res?.reason || "connection"); continue; }
           const rawData = res.data;
           const data = rawData?.usage || rawData?.names || rawData?.items || rawData?.rows || rawData;
           const entries = (Array.isArray(data)
             ? data.map((row) => [row.id || row.address || row.url || "", row])
             : Object.entries(data || {})).filter(([id]) => id);
           // 빈 응답이면 표를 그리지 않고 다음 주소(기본 주소)로 넘어간다.
-          if (!entries.length) continue;
+          if (!entries.length) { noteReason("empty"); continue; }
           namesBase = res.base || base;
           const table = el("table", "width:100%;border-collapse:collapse;font-size:12px");
           const headRow = document.createElement("tr");
@@ -398,9 +405,13 @@
           });
           namesBox.replaceChildren(table, el("p", "color:#999;font-size:11px;margin:4px 0", "마지막 갱신 " + new Date().toISOString().slice(0,19).replace("T"," ")), save);
           return;
-        } catch {}
+        } catch { noteReason("connection"); }
       }
-      namesBox.replaceChildren(el("p", "color:#bbb;font-size:12px", "뮤즈 사용량을 불러오지 못했습니다."));
+      const reasonText = { permission: "허락 없음", connection: "연결 실패", empty: "빈 응답" };
+      const reasons = failReasons.map((r) => reasonText[r] || r).join(", ") || "연결 실패";
+      namesBox.replaceChildren(el("p", "color:#bbb;font-size:12px",
+        "뮤즈 사용량을 불러오지 못했습니다. 이유: " + reasons + (failReasons.includes("permission") ? " — 허락 받기 버튼을 눌러 주세요." : "")));
+      refreshPermitButton();
     }
     loadNames();
 

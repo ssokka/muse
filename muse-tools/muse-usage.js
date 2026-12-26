@@ -38,7 +38,7 @@
   circle.title = "사용량 읽기";
   circle.setAttribute("aria-label", "사용량 읽기");
   // 왼쪽 아이콘 줄 사용량 동그라미 (설정 아이콘 위). 위치는 muse-settings.js가 잡는다.
-  circle.style.cssText = "position:relative;left:auto;bottom:auto;z-index:2147483647;width:28px;height:28px;min-width:28px;min-height:28px;margin:14px auto;flex:none;visibility:visible;opacity:1;border:2px solid #ddd;border-radius:50%;background:transparent;color:#fff;font:600 12px system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;overflow:hidden;clip-path:circle(50%)";
+  circle.style.cssText = "position:relative;left:auto;bottom:auto;z-index:2147483647;width:28px;height:28px;min-width:28px;min-height:28px;margin:14px auto;flex:none;visibility:visible;opacity:1;box-sizing:border-box;border:1.75px solid #ddd;border-radius:50%;background:transparent;color:#fff;font:600 12px system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;overflow:hidden;clip-path:circle(50%)";
   const gauge = document.createElement("span");
   gauge.style.cssText = "position:absolute;inset:auto 0 0 0;left:0;right:0;bottom:0;height:0;background:#3b82f6;opacity:.55;pointer-events:none";
   const circleLabel = document.createElement("span");
