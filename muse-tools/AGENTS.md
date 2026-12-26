@@ -75,3 +75,7 @@
 
 ## 시험 명령어
 - `node --check` 각 JS 파일
+
+## 제출에서 추가로 제외할 파일
+
+- 없음. 공통 제외 목록은 network-rules/formats.md를 따른다. 특히 이 파일 `AGENTS.md`는 설치용 zip에 넣지 않는다.
