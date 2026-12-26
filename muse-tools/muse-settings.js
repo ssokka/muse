@@ -37,13 +37,16 @@
   const isVisible = (el) => Boolean(el?.getClientRects().length) &&
     getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none";
 
+  // 기본 서버 주소는 IP 주소다. 예전에 저장된 center 주소는 IP 주소로 바꿔 쓴다.
+  const normalizeUsageServer = (v) => (v || "").trim().replace(/\/$/, "") === "http://center:18090" ? "http://100.90.0.1:18090" : (v || "").trim();
+
   const gear = document.createElement("button");
   gear.type = "button";
   gear.id = "muse-tools-settings-button";
   gear.title = "뮤즈 도구 설정";
   gear.setAttribute("aria-label", "뮤즈 도구 설정");
   gear.style.cssText = "width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#eee;display:grid;place-items:center;cursor:pointer;padding:0;z-index:2147483647";
-  gear.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
+  gear.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
   document.documentElement.appendChild(gear);
   const iconDivider = document.createElement("div");
   iconDivider.id = "muse-tools-icon-divider";
@@ -94,7 +97,7 @@
     }
     if (!parent) return;
     gear.style.position = "static"; gear.style.width = "44px"; gear.style.height = "44px"; gear.style.minWidth = "44px"; gear.style.minHeight = "44px"; gear.style.display = "grid"; gear.style.placeItems = "center"; gear.style.background = "transparent"; gear.style.margin = "6px auto"; gear.style.flex = "none"; gear.style.visibility = "visible"; gear.style.opacity = "1"; gear.style.alignSelf = "center";
-    if (circle) { circle.style.position = "relative"; circle.style.left = "auto"; circle.style.bottom = "auto"; circle.style.width = "26px"; circle.style.height = "26px"; circle.style.minWidth = "26px"; circle.style.minHeight = "26px"; circle.style.margin = "15px auto"; circle.style.alignSelf = "center"; circle.style.display = "flex"; circle.style.flex = "none"; circle.style.visibility = "visible"; circle.style.opacity = "1"; }
+    if (circle) { circle.style.position = "relative"; circle.style.left = "auto"; circle.style.bottom = "auto"; circle.style.width = "28px"; circle.style.height = "28px"; circle.style.minWidth = "28px"; circle.style.minHeight = "28px"; circle.style.margin = "14px auto"; circle.style.alignSelf = "center"; circle.style.display = "flex"; circle.style.flex = "none"; circle.style.visibility = "visible"; circle.style.opacity = "1"; }
     iconDivider.style.position = "static"; iconDivider.style.flex = "none"; iconDivider.style.visibility = "visible"; iconDivider.style.opacity = "1"; iconDivider.style.alignSelf = "center";
     const order = [circle, gear, iconDivider].filter(Boolean);
     const anchorIndex = anchor ? [...parent.children].indexOf(anchor) : parent.children.length;
@@ -298,10 +301,10 @@
     retryRow.append(el("span", "", "실패 횟수"), failLimitInput, el("span", "", "회 재시도"), retryMinutesInput, el("span", "", "분"));
     usageBox.appendChild(retryRow);
     usageBox.appendChild(el("label", "display:block;margin:6px 0 3px;font-size:12px;color:#bbb",
-      "서버 주소 (비우면 기본 http://center:18090)"));
+      "서버 주소 (비우면 기본 http://100.90.0.1:18090)"));
     const serverInput = document.createElement("input");
     serverInput.type = "text";
-    serverInput.placeholder = "http://center:18090";
+    serverInput.placeholder = "http://100.90.0.1:18090";
     serverInput.value = cfg.museToolsUsageServer || "";
     serverInput.style.cssText = "width:100%;box-sizing:border-box;padding:6px;border:1px solid #555;border-radius:6px;background:#222;color:#eee";
     serverInput.addEventListener("change", async () => {
@@ -316,7 +319,7 @@
     const permitButton = el("button", "margin-top:6px;padding:5px 12px;border:1px solid #89749b;border-radius:6px;background:#4b3a58;color:#fff;cursor:pointer", "허락 받기");
     permitButton.type = "button";
     permitButton.addEventListener("click", async () => {
-      const value = serverInput.value.trim() || "http://center:18090";
+      const value = normalizeUsageServer(serverInput.value.trim()) || "http://100.90.0.1:18090";
       await safeStorageSet({ museToolsUsageServer: serverInput.value.trim() });
       try {
         const res = await safeSendMessage({ type: "muse-tools-request-origin", origin: new URL(value).origin + "/*" });
@@ -327,7 +330,7 @@
     permitButton.style.display = "none";
     usageBox.appendChild(permitButton);
     const refreshPermitButton = async () => {
-      const value = serverInput.value.trim() || "http://center:18090";
+      const value = normalizeUsageServer(serverInput.value.trim()) || "http://100.90.0.1:18090";
       try {
         const res = await safeSendMessage({ type: "muse-tools-contains-origin", origin: new URL(value).origin + "/*" });
         permitButton.style.display = res?.ok ? "none" : "";
@@ -339,8 +342,8 @@
     window.__museToolsSafeSection(() => bodyBox.appendChild(usageBox));
 
     const usageBases = () => {
-      const stored = serverInput.value.trim();
-      const bases = [stored, "http://center:18090", "http://100.90.0.1:18090"].filter(Boolean);
+      const stored = normalizeUsageServer(serverInput.value.trim());
+      const bases = [stored, "http://100.90.0.1:18090"].filter(Boolean);
       return [...new Set(bases.map((b) => b.replace(/\/$/, "")))];
     };
     let namesBase = "";

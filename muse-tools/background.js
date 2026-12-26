@@ -46,6 +46,8 @@ ensureSharedFolderCheck();
 ensureWakeCheck();
 
 const DEFAULT_USAGE_SERVER = "http://100.90.0.1:18090";
+// 예전에 저장된 center 주소는 기본 IP 주소로 바꿔 표·전송에 쓴다.
+const normalizeUsageServer = (v) => { const s = String(v || "").trim().replace(/\/$/, ""); return s === "http://center:18090" ? DEFAULT_USAGE_SERVER : s; };
 async function attemptUsagePost(base, item) {
   try {
     const res = await fetch(base + "/usage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.roomId || "", value: item.usage, at: item.readAt, resetsAt: item.resetsAt || null }) });
@@ -54,7 +56,7 @@ async function attemptUsagePost(base, item) {
 }
 async function sendUsageReport(report) {
   const cfg = await chrome.storage.local.get({ museToolsUsageSendEnabled: true, museToolsUsageServer: "", museToolsUsagePending: [], museToolsUsageFailLimit: 3, museToolsUsageRetryMinutes: 30, museToolsUsageFailCount: 0, museToolsUsageAutoOff: false, museToolsUsageAutoOffAt: 0, museToolsUsageLastRetryAt: 0 });
-  const base = (cfg.museToolsUsageServer || DEFAULT_USAGE_SERVER).replace(/\/$/, "");
+  const base = normalizeUsageServer(cfg.museToolsUsageServer) || DEFAULT_USAGE_SERVER;
   const failLimit = Math.max(1, Number(cfg.museToolsUsageFailLimit) || 3);
   const retryMs = Math.max(1, Number(cfg.museToolsUsageRetryMinutes) || 30) * 60000;
   let queue = [...(cfg.museToolsUsagePending || []), ...(report ? [report] : [])];
@@ -102,7 +104,7 @@ async function retryAutoOffUsage() {
   const last = Math.max(Number(cfg.museToolsUsageAutoOffAt) || 0, Number(cfg.museToolsUsageLastRetryAt) || 0);
   if (Date.now() - last < retryMs) return;
   if ((cfg.museToolsUsagePending || []).length) { await sendUsageReport(null); return; }
-  const base = (cfg.museToolsUsageServer || DEFAULT_USAGE_SERVER).replace(/\/$/, "");
+  const base = normalizeUsageServer(cfg.museToolsUsageServer) || DEFAULT_USAGE_SERVER;
   let ok = false;
   try { const r = await fetch(base + "/usage", { method: "GET" }); ok = r.ok; } catch {}
   if (ok) await chrome.storage.local.set({ museToolsUsageSendEnabled: true, museToolsUsageAutoOff: false, museToolsUsageFailCount: 0 });
@@ -117,7 +119,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     const cfg = await chrome.storage.local.get({ museToolsUsageSendEnabled: true, museToolsUsageServer: "" });
     if (!cfg.museToolsUsageSendEnabled) { sendResponse({ ok: false }); return; }
-    const base = (cfg.museToolsUsageServer || DEFAULT_USAGE_SERVER).replace(/\/$/, "");
+    const base = normalizeUsageServer(cfg.museToolsUsageServer) || DEFAULT_USAGE_SERVER;
     try { const r = await fetch(base + "/usage", { method: "GET" }); sendResponse({ ok: r.ok }); } catch { sendResponse({ ok: false }); }
   })();
   return true;
@@ -127,7 +129,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!["muse-tools-usage-names-get", "muse-tools-usage-names-post"].includes(message?.type)) return false;
   (async () => {
     const bases = (Array.isArray(message.bases) && message.bases.length ? message.bases : [DEFAULT_USAGE_SERVER])
-      .map((b) => String(b).replace(/\/$/, ""));
+      .map((b) => normalizeUsageServer(b));
     for (const base of bases) {
       try {
         // 뒷단(service worker)에서 불러온다. https 페이지에서 http 주소를 직접 부르면 막힐 수 있다.
