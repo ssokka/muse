@@ -1,6 +1,6 @@
 # 뮤즈 네트워크 규칙
 
-버전: 3.9  
+버전: 3.10  
 날짜: 2026-12-26  
 원본: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/README.md  
 실수 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/mistakes.md  
@@ -144,3 +144,4 @@
 - 프로젝트 기능 설명 파일 이름은 표준대로 `AGENTS.md`로 통일한다. 파일에는 프로젝트 설명, 정확한 실행·시험 명령어, 안 할 것, 건드리면 안 되는 것, 완료 기준 체크 목록, 버그 이력을 적는다.
 - 큰 작업은 계획 먼저 보고하고 승인 뒤 구현한다. 작은 단위로 나눠 하나씩 검증한다.
 - 마칠 때는 완료 기준 체크 목록을 하나씩 확인해 보고한다.
+- 주인님이 한 가지를 말씀하시면 뒤에 따라오는 알림·보고 모으기·다음 단계까지 팀장뮤즈가 알아서 끝까지 한다. 중간에 막히거나 주인님 결정이 필요할 때만 알린다.
