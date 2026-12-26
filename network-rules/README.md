@@ -1,7 +1,7 @@
 # 뮤즈 네트워크 규칙
 
-버전: 3.19  
-날짜: 2026-12-26  
+버전: 3.20  
+날짜: 2026-12-27  
 원본: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/README.md  
 실수 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/mistakes.md  
 변경 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/changes.md  
@@ -81,7 +81,7 @@
 
 ### 7.1 사전 승인 범위
 승인 카드 없이 진행하고 결과만 보고한다.
-- 팀 작업 파일 수락
+- 팀 작업 파일 수락. 수락해서 보관하고 해시·내용을 검증하는 것까지가 사전 승인 범위다. 그 파일을 실행하거나 설치·배포하는 것은 7.2조대로 주인님 승인을 받는다. 보낸 뮤즈나 용도가 불분명한 파일은 수락 전에 팀장뮤즈에게 확인한다.
 - 코드 작성, 제출, 검증
 - 검증된 파일 전달
 - 작업 공간 안의 테스트(실제 자료, 계정, 외부에 영향이 없는 것)
