@@ -86,7 +86,7 @@ class ChannelTest(unittest.TestCase):
         root=Path(__file__).resolve().parent.parent
         html=(root/"static/index.html").read_text(encoding="utf-8")
         js=(root/"static/app.js").read_text(encoding="utf-8")
-        self.assertIn('id="channel-delete-btn"',html); self.assertIn("채널 삭제",html)
+        self.assertIn('id="channel-delete-btn"',html); self.assertIn("방 삭제",html)
         self.assertIn("cur.is_default",js); self.assertIn('method: "DELETE"',js)
 
 if __name__=="__main__":

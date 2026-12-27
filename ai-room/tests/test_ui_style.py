@@ -60,9 +60,9 @@ class UiStyleTest(unittest.TestCase):
                        'id="totp-confirm"', 'id="participants-close"'):
             self.assertIn(marker, participants)
 
-    def test_version_060(self):
-        self.assertIn('VERSION = "0.6.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn('APP_VERSION = "0.6.0"', JS)
+    def test_version_070(self):
+        self.assertIn('VERSION = "0.7.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('APP_VERSION = "0.7.0"', JS)
 
 
 if __name__ == "__main__":

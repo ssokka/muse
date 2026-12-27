@@ -1,10 +1,10 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 let me = null, lastId = 0, stopped = false;
-let participants = [], lastDateKey = "";
+let participants = [], allParticipants = [], lastDateKey = ""; // participants=이 방, all=전체
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
-const APP_VERSION = "0.6.0"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "0.7.0"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -125,12 +125,20 @@ function renderMonitor(mon) {
   }
 }
 
-function participantById(id) { return participants.find((p) => p.id === id); }
+function participantById(id) { return participants.find((p) => p.id === id) || allParticipants.find((p) => p.id === id); }
 
 async function loadParticipants() {
-  // 참여자 목록은 서버 설정에서 불러온다(이름 하드코딩 금지 M01)
-  const data = await api("/api/participants");
-  participants = data.participants;
+  // 참여자 목록은 서버에서 불러온다(이름 하드코딩 금지 M01). 왼쪽 목록은 이 방 참여자만.
+  const all = await api("/api/participants");
+  allParticipants = all.participants;
+  if (currentChannelId) {
+    const data = await api(`/api/participants?channel_id=${currentChannelId}`);
+    participants = data.participants;
+  } else {
+    participants = allParticipants;
+  }
+  $("participants-empty").hidden =
+    participants.some((p) => p.role === "ai");
   const ul = $("participants");
   ul.innerHTML = "";
   for (const p of participants) {
@@ -256,8 +264,8 @@ async function enter() {
   document.body.dataset.screen = "room";
   $("login").hidden = true;
   $("room").hidden = false;
-  await loadParticipants();
   await loadChannels();
+  await loadParticipants();
   await poll();
   setInterval(poll, 3000);
   $("send-input").focus();
@@ -267,34 +275,38 @@ $("channel-select").addEventListener("change", async (e) => {
   currentChannelId = Number(e.target.value);
   resetMessages();
   await loadChannels();
+  await loadParticipants();
   await poll();
 });
 $("channel-add-btn").addEventListener("click", async () => {
-  // 플로팅 입력창: 상단 '채널 추가' → 이름 입력 후 '만들기', '취소'는 만들지 않음
-  const name = await floatingPrompt("새 채널", "채널 이름", "만들기");
+  // 플로팅 입력창: 상단 '방 추가' → 이름 입력 후 '만들기', '취소'는 만들지 않음.
+  // 새 방은 주인 혼자 있는 빈 방으로 시작한다.
+  const name = await floatingPrompt("새 방", "방 이름", "만들기");
   if (!name || !name.trim()) return;
   try {
     const data = await api("/api/channels", {method: "POST", body: JSON.stringify({name: name.trim()})});
     currentChannelId = data.channel.id;
     resetMessages();
     await loadChannels();
+    await loadParticipants();
     await poll();
-  } catch (err) { await floatingAlert("채널을 만들지 못했어요", err.message); }
+  } catch (err) { await floatingAlert("방을 만들지 못했어요", err.message); }
 });
 $("channel-delete-btn").addEventListener("click", async () => {
   const cur = channels.find((c) => c.id === currentChannelId);
   if (!cur || cur.is_default) return; // 기본 채널은 삭제 불가
   // 플로팅 확인창: '삭제'를 눌러야 삭제, '취소'·ESC·바깥 클릭은 삭제하지 않음
-  const ok = await floatingConfirm("채널 삭제",
-    `'${cur.name}' 채널과 그 채널 메시지를 모두 삭제할까요?`, "삭제");
+  const ok = await floatingConfirm("방 삭제",
+    `'${cur.name}' 방과 그 방 메시지를 모두 삭제할까요?`, "삭제");
   if (!ok) return;
   try {
     await api(`/api/channels/${cur.id}`, {method: "DELETE"});
     currentChannelId = null;
     resetMessages();
     await loadChannels();
+    await loadParticipants();
     await poll();
-  } catch (err) { await floatingAlert("채널을 삭제하지 못했어요", err.message); }
+  } catch (err) { await floatingAlert("방을 삭제하지 못했어요", err.message); }
 });
 
 $("login-btn").addEventListener("click", async () => {
@@ -491,7 +503,60 @@ async function loadSettings() {
     ul.appendChild(li);
   }
   fillForm(adminParticipants.find((p) => p.id === editingId) || null);
+  renderRoomInvite();
 }
+function renderRoomInvite() {
+  const cur = channels.find((c) => c.id === currentChannelId);
+  $("invite-room-desc").textContent = cur
+    ? `'${cur.name}' 방에 없는 AI를 골라 초대하거나, 이 방 AI를 내보낼 수 있어요.`
+    : "지금 방에 없는 AI를 골라 초대하거나, 이 방 AI를 내보낼 수 있어요.";
+  const memberIds = new Set(participants.map((p) => p.id));
+  const sel = $("invite-select");
+  sel.innerHTML = "";
+  for (const p of adminParticipants) {
+    if (p.role === "owner" || memberIds.has(p.id)) continue;
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = `${p.name} @${p.mention_name || p.name}`;
+    sel.appendChild(opt);
+  }
+  if (!sel.options.length) {
+    const opt = document.createElement("option");
+    opt.value = ""; opt.textContent = "초대할 AI가 없어요";
+    sel.appendChild(opt);
+  }
+  $("invite-existing-btn").disabled = !sel.value;
+  const ul = $("room-member-list");
+  ul.innerHTML = "";
+  for (const p of participants) {
+    if (p.role === "owner") continue;
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = `${p.name} @${p.mention_name || p.name} (이 방) `;
+    // 버튼: 이 방 AI 이름 오른쪽 '내보내기', 이 방에서만 내보낸다(계정 유지)
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn btn-danger-outline cancel-btn";
+    btn.textContent = "내보내기";
+    btn.addEventListener("click", async () => {
+      try {
+        await api(`/api/channels/${currentChannelId}/participants/${encodeURIComponent(p.id)}`,
+                  {method: "DELETE"});
+        await loadChannels(); await loadParticipants(); await loadSettings();
+      } catch (e) { $("admin-error").textContent = "내보내기 실패: " + e.message; }
+    });
+    li.append(span, btn);
+    ul.appendChild(li);
+  }
+}
+$("invite-existing-btn").addEventListener("click", async () => {
+  const pid = $("invite-select").value;
+  if (!pid || !currentChannelId) return;
+  try {
+    await api(`/api/channels/${currentChannelId}/participants`,
+              {method: "POST", body: JSON.stringify({participant_id: pid})});
+    await loadChannels(); await loadParticipants(); await loadSettings();
+  } catch (e) { $("admin-error").textContent = "초대 실패: " + e.message; }
+});
 $("pf-new").addEventListener("click", () => fillForm(null));
 $("pf-save").addEventListener("click", async () => {
   const body = {
@@ -508,6 +573,7 @@ $("pf-save").addEventListener("click", async () => {
                 {method: "PATCH", body: JSON.stringify(body)});
     } else {
       body.id = $("pf-id").value.trim();
+      body.channel_id = currentChannelId; // 새 AI는 지금 방에만 들어간다
       const r = await api("/api/participants", {method: "POST", body: JSON.stringify(body)});
       editingId = r.participant.id;
     }

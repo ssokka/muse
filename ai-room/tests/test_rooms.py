@@ -1,4 +1,4 @@
-"""0.5.0 단계 A 채널 시험: 기본 채널 마이그레이션, 채널별 분리, 답글 채널 유지."""
+"""방 시험: 기본 방 마이그레이션, 방별 분리, 답글 방 유지(0.7.0 빈 방 초대 포함)."""
 import sqlite3
 import sys
 import tempfile
@@ -23,45 +23,46 @@ class RoomsTest(unittest.TestCase):
                       (time.time(),))
         room, _ = make_room(tmp)
         self.assertIsNotNone(room.migration_backup)  # 마이그레이션 전 백업 1부
-        rooms = room.list_rooms()
+        rooms = room.list_channels()
         self.assertEqual(len(rooms), 1)
         self.assertEqual(rooms[0]["id"], 1)
-        msgs = room.messages_after(0, room_id=1)
+        msgs = room.messages_after(0, channel_id=1)
         self.assertEqual([m["body"] for m in msgs], ["옛 대화"])
-        self.assertEqual(msgs[0]["room_id"], 1)
+        self.assertEqual(msgs[0]["channel_id"], 1)
         room2, _ = make_room(tmp)  # 다시 열어도 기본 채널 중복 없음
-        self.assertEqual(len(room2.list_rooms()), 1)
+        self.assertEqual(len(room2.list_channels()), 1)
         self.assertIsNone(room2.migration_backup)
 
     def test_channel_separation_and_validation(self):
         room, _ = make_room()
         owner = room.participants["owner"]
-        dev = room.create_room("개발")
+        dev = room.create_channel(owner, "개발")
         with self.assertRaises(ValueError):
-            room.create_room("개발")  # 같은 이름 금지
+            room.create_channel(owner, "개발")  # 같은 이름 금지
         with self.assertRaises(ValueError):
-            room.create_room("  ")
+            room.create_channel(owner, "  ")
         room.post_message(owner, "기본 채널 글")
-        room.post_message(owner, "개발 채널 글", room_id=dev["id"])
-        self.assertEqual([m["body"] for m in room.messages_after(0, room_id=1)],
+        room.post_message(owner, "개발 채널 글", channel_id=dev["id"])
+        self.assertEqual([m["body"] for m in room.messages_after(0, channel_id=1)],
                          ["기본 채널 글"])
-        self.assertEqual([m["body"] for m in room.messages_after(0, room_id=dev["id"])],
+        self.assertEqual([m["body"] for m in room.messages_after(0, channel_id=dev["id"])],
                          ["개발 채널 글"])
-        msg, reason = room.post_message(owner, "없는 채널", room_id=9999)
+        msg, reason = room.post_message(owner, "없는 채널", channel_id=9999)
         self.assertIsNone(msg)
-        self.assertEqual(reason, "unknown_room")
+        self.assertEqual(reason, "unknown_channel")
 
     def test_bridge_reply_stays_in_channel(self):
         room, _ = make_room()
         owner = room.participants["owner"]
-        dev = room.create_room("개발")
-        msg, _ = room.post_message(owner, "@뮤즈 질문", room_id=dev["id"])
+        dev = room.create_channel(owner, "개발")
+        room.invite_to_channel(owner, dev["id"], "muse")  # 빈 방에 초대 후 호출
+        msg, _ = room.post_message(owner, "@뮤즈 질문", channel_id=dev["id"])
         routes = room.route_mentions(msg)
         self.assertEqual(routes[0]["status"], "queued")
         reply, reason = room.bridge_reply(routes[0]["task_id"], "답입니다")
         self.assertEqual(reason, "ok")
-        self.assertEqual(reply["room_id"], dev["id"])
-        self.assertEqual([m["body"] for m in room.messages_after(0, room_id=1)], [])
+        self.assertEqual(reply["channel_id"], dev["id"])
+        self.assertEqual([m["body"] for m in room.messages_after(0, channel_id=1)], [])
 
 
 if __name__ == "__main__":

@@ -28,13 +28,13 @@
 <div id="room" hidden>
   <header>
     <span id="room-name">AI 단톡방</span>
-    <!-- 채널 선택: 상단 방 이름 오른쪽 선택칸, 고르면 그 채널 메시지만 보인다 -->
-    <select id="channel-select" aria-label="채널 선택" class="field select-field"></select>
-    <!-- 버튼: 채널 선택 오른쪽 '채널 추가', 주인만 보이며 이름 입력 후 새 채널을 만든다 -->
-    <button id="channel-add-btn" type="button" hidden class="btn btn-secondary">채널 추가</button>
-    <!-- 버튼: 채널 선택 오른쪽 '채널 삭제', 주인만·기본 채널이 아닐 때만 보이며
-         확인 창에서 승인하면 채널과 그 채널 메시지를 함께 삭제한다 -->
-    <button id="channel-delete-btn" type="button" hidden class="btn btn-danger">채널 삭제</button>
+    <!-- 방 선택: 상단 방 이름 오른쪽 선택칸, 고르면 그 방 메시지와 참여자만 보인다 -->
+    <select id="channel-select" aria-label="방 선택" class="field select-field"></select>
+    <!-- 버튼: 방 선택 오른쪽 '방 추가', 주인만 보이며 이름 입력 후 주인 혼자 있는 빈 방을 만든다 -->
+    <button id="channel-add-btn" type="button" hidden class="btn btn-secondary">방 추가</button>
+    <!-- 버튼: 방 선택 오른쪽 '방 삭제', 주인만·기본 방이 아닐 때만 보이며
+         확인 창에서 승인하면 방과 그 방 메시지를 함께 삭제한다 -->
+    <button id="channel-delete-btn" type="button" hidden class="btn btn-danger">방 삭제</button>
     <span id="conn"><span class="conn-dot" aria-hidden="true"></span>연결 확인 중</span>
     <!-- 버튼: 상단 오른쪽 '작업 모니터', 좁은 화면에서 오른쪽 패널을 열고 닫는다 -->
     <button id="monitor-btn" type="button" aria-controls="status" aria-expanded="false" class="btn btn-secondary">작업 모니터</button>
@@ -49,9 +49,10 @@
     <button id="stop-btn" type="button" class="btn btn-danger stop-btn">비상 정지</button>
   </header>
 
-  <aside id="side" aria-label="참여자">
-    <h2>참여자</h2>
+  <aside id="side" aria-label="이 방 참여자">
+    <h2>이 방 참여자</h2>
     <ul id="participants"></ul>
+    <p id="participants-empty" hidden>아직 AI가 없어요. 위 '초대' 버튼으로 불러오세요.</p>
   </aside>
 
   <main id="messages" aria-live="polite" aria-label="메시지"></main>
@@ -91,7 +92,14 @@
   <h2>참여자 설정</h2>
   <p class="dialog-desc">참여자 관리·초대와 내 프로필·계정 설정은 이 창에서만 바꿔요.</p>
   <section id="admin-box" hidden>
+    <h3>이 방에 초대</h3>
+    <p class="dialog-desc" id="invite-room-desc">지금 방에 없는 AI를 골라 초대하거나, 이 방 AI를 내보낼 수 있어요.</p>
+    <label>초대할 AI <select id="invite-select" class="field select-field"></select></label>
+    <!-- 버튼: 참여자 창 '이 방에 초대', 고른 기존 AI를 지금 방에 넣는다 -->
+    <button id="invite-existing-btn" type="button" class="btn btn-primary">이 방에 초대</button>
+    <ul id="room-member-list"></ul>
     <h3>참여자 관리</h3>
+    <p class="dialog-desc">새 AI를 만들면 지금 방에만 들어갑니다.</p>
     <p id="secret-warning" role="alert"></p>
     <ul id="admin-list"></ul>
     <div class="admin-form">

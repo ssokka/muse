@@ -20,8 +20,8 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.6.0"
-CHANGELOG = "버튼·입력칸·드롭다운·팝업 스타일을 통일하고, 채널 추가·삭제와 오류 알림을 페이지 안 플로팅 창으로 바꿨어요. 참여자 설정과 방 전체 설정을 분리했어요."
+VERSION = "0.7.0"
+CHANGELOG = "방을 여러 개 만들 수 있고, 새 방은 주인님 혼자 있는 빈 방에서 시작해 AI를 초대해 불러와요. 방마다 참여자가 따로예요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
                   ".env를 반드시 백업하세요.")
@@ -85,6 +85,7 @@ class Room:
         self.safety = Safety(self.limits)
         self._init_db()
         self._seed_participants()
+        self._ensure_initial_membership()
         self._refresh_participants()
         self.purge_old_messages()  # 앱 시작 시 30일 지난 잡담 실제 삭제
         self.safety.emergency_stop = self._get_state("emergency_stop") == "1"
@@ -110,7 +111,7 @@ class Room:
         return conn
 
     def _backup_before_migration(self):
-        """participants 테이블이 없는 기존 DB면 마이그레이션 전에 백업 1부를 만든다."""
+        """마이그레이션 대상 테이블이 없는 기존 DB면 마이그레이션 전에 백업 1부를 만든다(0.7.0 방별 참여자 포함)."""
         p = Path(self.db_path)
         if not p.exists() or p.stat().st_size == 0:
             return
@@ -120,7 +121,9 @@ class Room:
                     "SELECT name FROM sqlite_master WHERE type='table'")}
         except sqlite3.Error:
             return
-        if "participants" in tables or not tables:
+        if not tables:
+            return
+        if "participants" in tables and "channel_participants" in tables:
             return
         stamp = time.strftime("%Y%m%d%H%M%S")
         dest = p.with_name(f"{p.name}.bak-{stamp}")
@@ -134,6 +137,18 @@ class Room:
     def _init_db(self):
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._backup_before_migration()
+        # 0.7.0 이전 DB인지 먼저 본다: 방별 참여자 표가 없으면 기존 방 전부에
+        # 기존 참여자를 그대로 넣어 무손실로 옮긴다(연결된 AI 유지).
+        self._membership_migration = True
+        _p = Path(self.db_path)
+        if _p.exists() and _p.stat().st_size:
+            try:
+                with sqlite3.connect(f"file:{_p}?mode=ro", uri=True) as _c:
+                    _tables = {r[0] for r in _c.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'")}
+                self._membership_migration = "channel_participants" not in _tables
+            except sqlite3.Error:
+                pass
         with self._db() as c:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS messages(
@@ -161,6 +176,10 @@ class Room:
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               name TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0,
               created REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS channel_participants(
+              channel_id INTEGER NOT NULL, participant_id TEXT NOT NULL,
+              joined REAL NOT NULL,
+              PRIMARY KEY(channel_id, participant_id));
             CREATE TABLE IF NOT EXISTS usage_events(
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               participant_id TEXT NOT NULL, tokens INTEGER NOT NULL DEFAULT 0,
@@ -183,6 +202,12 @@ class Room:
             else:
                 default_id=row[0]
             c.execute("UPDATE messages SET channel_id=? WHERE channel_id IS NULL", (default_id,))
+            if self._membership_migration:
+                # 기존 방·기존 참여자 연결을 그대로 보존한다(무손실 마이그레이션).
+                c.execute("INSERT OR IGNORE INTO channel_participants"
+                          "(channel_id,participant_id,joined) "
+                          "SELECT ch.id,p.id,? FROM channels ch CROSS JOIN participants p",
+                          (time.time(),))
 
     def _seed_participants(self):
         """DB가 비어 있으면 설정 파일 참여자를 무손실로 옮긴다(기존 4명·히스토리 유지)."""
@@ -217,6 +242,17 @@ class Room:
                      p.get("badge_color") or "#364571", role, kind, provider, model,
                      p.get("role_prompt", ""), 1 if p.get("active", True) else 0,
                      p.get("password_hash", ""), api_key_enc, now + i * 0.001, now))
+
+    def _ensure_initial_membership(self):
+        """새 DB(씨앗 참여자)면 기본 방에 전원을 넣는다. 이미 있으면 건드리지 않는다."""
+        with self._db() as c:
+            if c.execute("SELECT COUNT(*) FROM channel_participants").fetchone()[0]:
+                return
+            row = c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
+            if row:
+                c.execute("INSERT OR IGNORE INTO channel_participants"
+                          "(channel_id,participant_id,joined) "
+                          "SELECT ?,id,? FROM participants", (row[0], time.time()))
 
     def _refresh_participants(self):
         with self._db() as c:
@@ -344,7 +380,13 @@ class Room:
             api_key_enc = self._save_api_key(p, str(data["api_key"]))
         password_hash = hash_password(str(data["password"])) if data.get("password") else ""
         now = time.time()
+        channel_id = data.get("channel_id")
         with self._db() as c:
+            if channel_id is None:
+                row = c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
+                channel_id = row[0] if row else None
+            elif not c.execute("SELECT 1 FROM channels WHERE id=?", (channel_id,)).fetchone():
+                raise ValueError("unknown_channel")
             c.execute(
                 "INSERT INTO participants(id,name,mention_name,badge_color,role,kind,provider,"
                 "model,role_prompt,active,password_hash,api_key_enc,created,updated)"
@@ -352,6 +394,10 @@ class Room:
                 (pid, p["name"], p["mention_name"], p["badge_color"], "ai", p["kind"],
                  p.get("provider"), p.get("model"), p.get("role_prompt", ""),
                  1 if p.get("active", True) else 0, password_hash, api_key_enc, now, now))
+            if channel_id is not None:  # 초대한 방에만 들어간다(다른 방에는 안 들어감)
+                c.execute("INSERT OR IGNORE INTO channel_participants"
+                          "(channel_id,participant_id,joined) VALUES(?,?,?)",
+                          (channel_id, pid, now))
         self._refresh_participants()
         return public_participant(self.participants[pid], admin=True)
 
@@ -397,6 +443,9 @@ class Room:
             c.execute("UPDATE participants SET id=?,password_hash=?,updated=? WHERE id=?",(new_id,pw_hash,time.time(),user["id"]))
             c.execute("UPDATE messages SET author_id=? WHERE author_id=?",(new_id,user["id"]))
             c.execute("UPDATE sessions SET user_id=? WHERE user_id=?",(new_id,user["id"]))
+            c.execute("UPDATE channel_participants SET participant_id=? WHERE participant_id=?",(new_id,user["id"]))
+            c.execute("UPDATE bridge_tasks SET participant_id=? WHERE participant_id=?",(new_id,user["id"]))
+            c.execute("UPDATE usage_events SET participant_id=? WHERE participant_id=?",(new_id,user["id"]))
         self._refresh_participants()
         return public_participant(self.participants[new_id], admin=True)
 
@@ -456,11 +505,68 @@ class Room:
         return {"participant_id": pid, "token_once": token,
                 "guide": self.bridge_guide(self.participants[pid])}
 
-    # ---- 채널 ----
-    def list_channels(self):
+    # ---- 방(채널) ----
+    def channel_member_ids(self, channel_id):
+        with self._db() as c:
+            rows=c.execute("SELECT participant_id FROM channel_participants "
+                           "WHERE channel_id=? ORDER BY joined, participant_id",
+                           (channel_id,)).fetchall()
+        return [r[0] for r in rows]
+
+    def is_channel_member(self, channel_id, participant_id):
+        with self._db() as c:
+            return bool(c.execute("SELECT 1 FROM channel_participants "
+                                  "WHERE channel_id=? AND participant_id=?",
+                                  (channel_id, participant_id)).fetchone())
+
+    def list_channels(self, user=None):
         with self._db() as c:
             rows=c.execute("SELECT * FROM channels ORDER BY is_default DESC, id").fetchall()
-        return [{"id":r["id"],"name":r["name"],"is_default":bool(r["is_default"])} for r in rows]
+            members={}
+            for cid,pid in c.execute("SELECT channel_id,participant_id FROM "
+                                     "channel_participants ORDER BY joined, participant_id"):
+                members.setdefault(cid,[]).append(pid)
+        out=[{"id":r["id"],"name":r["name"],"is_default":bool(r["is_default"]),
+              "member_ids":members.get(r["id"],[]),
+              "member_count":len(members.get(r["id"],[]))} for r in rows]
+        if user is not None and user.get("role") != "owner":
+            out=[c for c in out if user["id"] in c["member_ids"]]
+        return out
+
+    def invite_to_channel(self, user, channel_id, participant_id):
+        """기존 AI를 이 방에 초대한다. 주인만, 이미 있으면 그대로 둔다."""
+        if user.get("role") != "owner":
+            raise ValueError("owner_only")
+        if participant_id not in self.participants:
+            raise ValueError("unknown_participant")
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM channels WHERE id=?", (channel_id,)).fetchone():
+                raise ValueError("unknown_channel")
+            cur=c.execute("INSERT OR IGNORE INTO channel_participants"
+                          "(channel_id,participant_id,joined) VALUES(?,?,?)",
+                          (channel_id, participant_id, time.time()))
+        return {"channel_id":channel_id,"participant_id":participant_id,
+                "joined":bool(cur.rowcount),
+                "member_ids":self.channel_member_ids(channel_id)}
+
+    def remove_from_channel(self, user, channel_id, participant_id):
+        """AI를 이 방에서 내보낸다(계정·다른 방은 그대로). 주인은 내보낼 수 없다."""
+        if user.get("role") != "owner":
+            raise ValueError("owner_only")
+        p=self.participants.get(participant_id)
+        if not p:
+            raise ValueError("unknown_participant")
+        if p.get("role") == "owner":
+            raise ValueError("owner_unremovable")
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM channels WHERE id=?", (channel_id,)).fetchone():
+                raise ValueError("unknown_channel")
+            cur=c.execute("DELETE FROM channel_participants "
+                          "WHERE channel_id=? AND participant_id=?",
+                          (channel_id, participant_id))
+        return {"channel_id":channel_id,"participant_id":participant_id,
+                "removed":bool(cur.rowcount),
+                "member_ids":self.channel_member_ids(channel_id)}
 
     def default_channel_id(self):
         with self._db() as c:
@@ -479,7 +585,12 @@ class Room:
             cur=c.execute("INSERT INTO channels(name,is_default,created) VALUES(?,0,?)",
                           (name, time.time()))
             cid=cur.lastrowid
-        return {"id":cid,"name":name,"is_default":False}
+            # 새 방은 주인 혼자 있는 빈 방으로 시작한다. AI는 초대해서 불러온다.
+            c.execute("INSERT OR IGNORE INTO channel_participants"
+                      "(channel_id,participant_id,joined) VALUES(?,?,?)",
+                      (cid, user["id"], time.time()))
+        return {"id":cid,"name":name,"is_default":False,
+                "member_ids":[user["id"]],"member_count":1}
 
     def delete_channel(self, user, channel_id):
         """채널과 그 채널 메시지를 함께 삭제한다. 기본 채널은 삭제 불가. 주인만."""
@@ -495,6 +606,7 @@ class Room:
                       "(SELECT id FROM messages WHERE channel_id=?)", (channel_id,))
             cur=c.execute("DELETE FROM messages WHERE channel_id=?", (channel_id,))
             deleted=cur.rowcount
+            c.execute("DELETE FROM channel_participants WHERE channel_id=?", (channel_id,))
             c.execute("DELETE FROM channels WHERE id=?", (channel_id,))
         return {"id":channel_id,"name":row["name"],"deleted_messages":deleted}
 
@@ -505,6 +617,12 @@ class Room:
             return None, "empty"
         if len(body) > 4000:
             return None, "too_long"
+        _cid = channel_id if channel_id is not None else self.default_channel_id()
+        if _cid is not None and not self.is_channel_member(_cid, user["id"]):
+            # 방에 없는 참여자는 글도, 호출 상한 소모도 없다.
+            with self._db() as c:
+                if c.execute("SELECT 1 FROM channels WHERE id=?", (_cid,)).fetchone():
+                    return None, "not_channel_member"
         if user.get("role") == "ai":
             ok, reason = self.safety.check_call(user["id"], tokens)
             if not ok:
@@ -518,6 +636,10 @@ class Room:
         with self._db() as c:
             if not c.execute("SELECT 1 FROM channels WHERE id=?", (channel_id,)).fetchone():
                 return None, "unknown_channel"
+            if not c.execute("SELECT 1 FROM channel_participants "
+                             "WHERE channel_id=? AND participant_id=?",
+                             (channel_id, user["id"])).fetchone():
+                return None, "not_channel_member"
             cur = c.execute("INSERT INTO messages(author_id,body,kind,ts,channel_id) VALUES(?,?,?,?,?)",
                             (user["id"], body, "chat", time.time(), channel_id))
             mid = cur.lastrowid
@@ -697,7 +819,11 @@ class Room:
         if author.get("role") == "owner":
             self.safety.reset_consecutive()
         routes = []
-        for pid in parse_mentions(message["body"], self.participants):
+        member_ids = set(self.channel_member_ids(message.get("channel_id"))) \
+            if message.get("channel_id") is not None else set(self.participants)
+        room_participants = {pid:p for pid,p in self.participants.items()
+                             if pid in member_ids}
+        for pid in parse_mentions(message["body"], room_participants):
             if pid == message["author_id"]:
                 continue
             participant = self.participants[pid]
@@ -870,6 +996,15 @@ def make_handler(room):
                                         "room_name": room.room_name,
                                         "emergency_stop": room.safety.emergency_stop})
             if u.path == "/api/participants":
+                q = parse_qs(u.query)
+                cid = q.get("channel_id", [None])[0]
+                if cid:  # 이 방 참여자만
+                    if user.get("role") != "owner" and not room.is_channel_member(int(cid), user["id"]):
+                        return self._json(403, {"error": "not_channel_member"})
+                    ids = room.channel_member_ids(int(cid))
+                    return self._json(200, {"participants": [
+                        public_participant(room.participants[i]) for i in ids
+                        if i in room.participants]})
                 return self._json(200, {"participants": [
                     public_participant(p) for p in room.participants.values()]})
             if u.path == "/api/admin/participants":
@@ -892,11 +1027,13 @@ def make_handler(room):
                     return self._json(404, {"error": "unknown_participant"})
                 return self._json(200, {"guide": room.bridge_guide(p)})
             if u.path == "/api/channels":
-                return self._json(200, {"channels": room.list_channels()})
+                return self._json(200, {"channels": room.list_channels(user)})
             if u.path == "/api/messages":
                 q = parse_qs(u.query)
                 after = int(q.get("after", ["0"])[0] or 0)
                 cid = q.get("channel_id", [None])[0]
+                if cid and user.get("role") != "owner" and not room.is_channel_member(int(cid), user["id"]):
+                    return self._json(403, {"error": "not_channel_member"})
                 return self._json(200, {"messages": room.messages_after(
                                         after, channel_id=int(cid) if cid else None),
                                         "typing": room.typing_list(),
@@ -935,7 +1072,8 @@ def make_handler(room):
                 msg, reason = room.post_message(user, str(data.get("body", "")),
                                                 channel_id=data.get("channel_id"))
                 if not msg:
-                    return self._json(429 if reason not in ("empty", "too_long", "unknown_channel") else 400,
+                    return self._json(403 if reason == "not_channel_member" else
+                                      429 if reason not in ("empty", "too_long", "unknown_channel") else 400,
                                       {"error": reason})
                 routes = room.route_mentions(msg)
                 return self._json(201, {"message": msg, "routes": routes})
@@ -953,6 +1091,14 @@ def make_handler(room):
                 m = re.fullmatch(r"/api/channels/(\d+)/delete", u.path)
                 if m:
                     return self._json(200, {"deleted": room.delete_channel(user, int(m.group(1)))})
+                m = re.fullmatch(r"/api/channels/(\d+)/participants", u.path)
+                if m:  # 기존 AI를 이 방에 초대
+                    return self._json(201, room.invite_to_channel(
+                        user, int(m.group(1)), str(data.get("participant_id", ""))))
+                m = re.fullmatch(r"/api/channels/(\d+)/participants/([^/]+)/remove", u.path)
+                if m:  # AI를 이 방에서 내보내기
+                    return self._json(200, room.remove_from_channel(
+                        user, int(m.group(1)), unquote(m.group(2))))
                 if u.path == "/api/participants":
                     return self._json(201, {"participant": room.create_participant(data)})
                 m = re.fullmatch(r"/api/participants/([^/]+)/bridge-token", u.path)
@@ -970,6 +1116,13 @@ def make_handler(room):
             user = self._user()
             if not user:
                 return self._json(401, {"error": "login_required"})
+            m = re.fullmatch(r"/api/channels/(\d+)/participants/([^/]+)", u.path)
+            if m:
+                try:
+                    return self._json(200, room.remove_from_channel(
+                        user, int(m.group(1)), unquote(m.group(2))))
+                except ValueError as e:
+                    return self._json(403 if str(e) == "owner_only" else 400, {"error": str(e)})
             m = re.fullmatch(r"/api/channels/(\d+)", u.path)
             if m:
                 try:
