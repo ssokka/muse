@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "0.9.1"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.0.0"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -753,6 +753,9 @@ function fillForm(p) {
   $("pf-prompt").value = p ? (p.role_prompt || "") : "";
   $("pf-password").value = "";
   $("pf-active").checked = p ? !!p.active : true;
+  $("pf-temperature").value = p && p.temperature != null ? p.temperature : "";
+  $("pf-memory-scope").value = p ? (p.memory_scope || "recent") : "recent";
+  $("pf-memory-count").value = p ? (p.memory_count || 20) : 20;
   $("admin-error").textContent = "";
   $("bridge-prompt-copied").textContent = "";
   pfKindRows();
@@ -868,7 +871,7 @@ $("pf-save").addEventListener("click", async () => {
     name: $("pf-name").value.trim(), mention_name: $("pf-mention").value.trim(),
     badge_color: $("pf-color").value, kind: $("pf-kind").value,
     provider: $("pf-provider").value, model: $("pf-model").value.trim(),
-    role_prompt: $("pf-prompt").value, active: $("pf-active").checked,
+    role_prompt: $("pf-prompt").value, active: $("pf-active").checked, temperature: $("pf-temperature").value === "" ? null : Number($("pf-temperature").value), memory_scope: $("pf-memory-scope").value, memory_count: Number($("pf-memory-count").value || 20),
   };
   if ($("pf-key").value) body.api_key = $("pf-key").value;
   if ($("pf-password").value) body.password = $("pf-password").value;
@@ -966,3 +969,11 @@ $("version-close-btn").addEventListener("click", () => {
 window.aiRoomCheckVersion = checkVersion; // ui_check 배너 점검용
 checkVersion();
 setInterval(checkVersion, 60000);
+
+$("reset-btn").addEventListener("click", async () => { try { await api("/api/password-reset",{method:"POST",body:JSON.stringify({id:$("login-id").value.trim(),recovery_code:$("reset-code").value.trim(),new_password:$("reset-pw").value})}); $("login-error").textContent="비밀번호를 바꿨습니다. 새 비밀번호로 로그인하세요."; } catch(e){ $("login-error").textContent="재설정 실패: "+e.message; } });
+$("recovery-btn").addEventListener("click", async () => { try { const r=await api("/api/me/recovery-codes",{method:"POST",body:JSON.stringify({current_password:$("my-cur-pw").value})}); $("recovery-out").textContent=r.recovery_codes.join("\n"); } catch(e){ $("recovery-out").textContent="실패: "+e.message; } });
+$("login-history-btn").addEventListener("click", async () => { const r=await api("/api/me/login-history"); $("login-history").innerHTML=r.history.map(x=>`<li>${new Date(x.ts*1000).toLocaleString()} ${x.ok?"성공":"실패"} ${x.device||""}</li>`).join(""); });
+$("sessions-btn").addEventListener("click", async () => { const r=await api("/api/me/sessions"); $("sessions-list").innerHTML=r.sessions.map(x=>`<li>${x.current?"현재 기기":"다른 기기"} ${x.device||""}</li>`).join(""); });
+$("logout-others-btn").addEventListener("click", async () => { await api("/api/me/logout-others",{method:"POST",body:"{}"}); $("sessions-list").innerHTML="<li>다른 기기를 로그아웃했습니다.</li>"; });
+$("limits-save").addEventListener("click", async () => { await api("/api/settings/limits",{method:"POST",body:JSON.stringify({consecutive_limit:Number($("consecutive-limit").value)})}); });
+$("invite-link-btn").addEventListener("click", async () => { const cid=$("channel-select").value; const r=await api(`/api/channels/${cid}/invite-link`,{method:"POST",body:"{}"}); $("invite-link-out").textContent=location.origin+"/?invite="+r.invite_token; });

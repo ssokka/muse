@@ -112,7 +112,7 @@ class ApiClient:
         except Exception as e:  # 비밀값·응답 본문을 오류 메시지에 싣지 않는다
             raise ApiError(f"api_http_error:{type(e).__name__}") from None
 
-    def _request(self, provider, model, api_key, system, prompt, max_tokens=1024):
+    def _request(self, provider, model, api_key, system, prompt, max_tokens=1024, temperature=None):
         preset = PROVIDERS.get(provider)
         if not preset:
             raise ApiError("unknown_provider")
@@ -125,11 +125,11 @@ class ApiClient:
             headers = {"x-goog-api-key": api_key}
             text = f"{system}\n\n{prompt}" if system else prompt
             payload = {"contents": [{"parts": [{"text": text}]}],
-                       "generationConfig": {"maxOutputTokens": max_tokens}}
+                       "generationConfig": {"maxOutputTokens": max_tokens, **({"temperature": temperature} if temperature is not None else {})}}
         elif style == "anthropic":
             url = preset["url"]
             headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
-            payload = {"model": model, "max_tokens": max_tokens,
+            payload = {"model": model, "max_tokens": max_tokens, **({"temperature": temperature} if temperature is not None else {}),
                        "messages": [{"role": "user", "content": prompt}]}
             if system:
                 payload["system"] = system
@@ -138,7 +138,7 @@ class ApiClient:
             headers = {"Authorization": f"Bearer {api_key}"}
             messages = ([{"role": "system", "content": system}] if system else []) + \
                        [{"role": "user", "content": prompt}]
-            payload = {"model": model, "messages": messages, "max_tokens": max_tokens}
+            payload = {"model": model, "messages": messages, "max_tokens": max_tokens, **({"temperature": temperature} if temperature is not None else {})}
         return url, headers, payload
 
     def _parse(self, provider, data):
@@ -162,9 +162,9 @@ class ApiClient:
             raise ApiError("api_empty_response")
         return text, tokens
 
-    def generate(self, provider, model, api_key, system, prompt):
+    def generate(self, provider, model, api_key, system, prompt, temperature=None):
         """(응답 텍스트, 총 토큰 수) 반환. 실패 시 ApiError."""
-        url, headers, payload = self._request(provider, model, api_key, system, prompt)
+        url, headers, payload = self._request(provider, model, api_key, system, prompt, temperature=temperature)
         return self._parse(provider, self.transport(url, headers, payload))
 
     def test(self, provider, model, api_key):

@@ -412,3 +412,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+# 1.0.0 ui_check: 복구 코드·로그인 기록·기기·초대 링크·temperature·기억 범위·이어 대화 제한 요소 존재 확인은 test_100.py에서 정적 검사한다.

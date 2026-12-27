@@ -20,8 +20,8 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.9.1"
-CHANGELOG = "메시지를 고치거나 지우면 답장 인용도 함께 바뀌고, 검색은 참여한 방만 찾아요."
+VERSION = "1.0.0"
+CHANGELOG = "복구 코드·로그인 기록·다른 기기 로그아웃·비밀번호 찾기·초대 링크·AI별 값 조절·기억 범위·이어 대화 횟수 설정을 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
                   ".env를 반드시 백업하세요.")
@@ -70,7 +70,7 @@ def public_participant(p, admin=False):
         out.update({"provider": p.get("provider"), "model": p.get("model"),
                     "role_prompt": p.get("role_prompt") or "",
                     "has_api_key": bool(p.get("api_key_enc")),
-                    "has_bridge_token": bool(p.get("bridge_token_hash"))})
+                    "has_bridge_token": bool(p.get("bridge_token_hash")), "temperature": p.get("temperature"), "memory_scope": p.get("memory_scope") or "recent", "memory_count": p.get("memory_count") or 20})
     return out
 
 
@@ -107,6 +107,10 @@ class Room:
         self._refresh_participants()
         self.purge_old_messages()  # 앱 시작 시 30일 지난 잡담 실제 삭제
         self.safety.emergency_stop = self._get_state("emergency_stop") == "1"
+        _cl=self._get_state("consecutive_limit")
+        if _cl:
+            try: self.safety.config["consecutive_limit"]=int(_cl)
+            except ValueError: pass
 
     def reload_config(self):
         cfg = {}
@@ -214,6 +218,16 @@ class Room:
                 c.execute("ALTER TABLE participants ADD COLUMN totp_secret_enc TEXT")
             if "totp_pending_enc" not in cols:
                 c.execute("ALTER TABLE participants ADD COLUMN totp_pending_enc TEXT")
+            for _col,_ddl in (("temperature","REAL"),("memory_scope","TEXT"),("memory_count","INTEGER")):
+                if _col not in cols: c.execute(f"ALTER TABLE participants ADD COLUMN {_col} {_ddl}")
+            scols=[r[1] for r in c.execute("PRAGMA table_info(sessions)")]
+            for _col,_ddl in (("created","REAL"),("device","TEXT")):
+                if _col not in scols: c.execute(f"ALTER TABLE sessions ADD COLUMN {_col} {_ddl}")
+            c.executescript("""
+            CREATE TABLE IF NOT EXISTS login_history(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,ok INTEGER,ts REAL,device TEXT);
+            CREATE TABLE IF NOT EXISTS recovery_codes(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,code_hash TEXT,used INTEGER DEFAULT 0,created REAL);
+            CREATE TABLE IF NOT EXISTS invite_links(id INTEGER PRIMARY KEY AUTOINCREMENT,token_hash TEXT,channel_id INTEGER,expires REAL,used_by TEXT,created REAL);
+            """)
             mcols=[r[1] for r in c.execute("PRAGMA table_info(messages)")]
             if "channel_id" not in mcols:
                 c.execute("ALTER TABLE messages ADD COLUMN channel_id INTEGER")
@@ -335,20 +349,80 @@ class Room:
                       "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
 
     # ---- 인증 ----
-    def login(self, user_id, password, otp=None):
+    def _record_login(self,user_id,ok,device=""):
+        try:
+            with self._db() as c: c.execute("INSERT INTO login_history(user_id,ok,ts,device) VALUES(?,?,?,?)",(user_id,1 if ok else 0,time.time(),str(device)[:120]))
+        except Exception: pass
+    def _use_recovery_code(self,user_id,code):
+        if not code: return False
+        h=hashlib.sha256(str(code).strip().upper().encode()).hexdigest()
+        with self._db() as c:
+            row=c.execute("SELECT id FROM recovery_codes WHERE user_id=? AND code_hash=? AND used=0",(user_id,h)).fetchone()
+            if not row: return False
+            c.execute("UPDATE recovery_codes SET used=1 WHERE id=?",(row[0],)); return True
+    def login(self, user_id, password, otp=None, device=""):
         user = self.participants.get(user_id)
-        if not user or not user.get("active", True) \
-                or not verify_password(password, user.get("password_hash", "")):
-            return None
+        if not user or not user.get("active", True) or not verify_password(password, user.get("password_hash", "")):
+            self._record_login(user_id,False,device); return None
         if user.get("totp_secret_enc"):
             try: sec=decrypt_api_key(self.secret,user["totp_secret_enc"])
-            except Exception: return None
-            if not totp_verify(sec, otp): return None
-        token = secrets.token_urlsafe(32)
-        th = hashlib.sha256(token.encode()).hexdigest()
+            except Exception: sec=None
+            if not (sec and totp_verify(sec, otp)) and not self._use_recovery_code(user_id,otp):
+                self._record_login(user_id,False,device); return None
+        token = secrets.token_urlsafe(32); th = hashlib.sha256(token.encode()).hexdigest()
         with self._db() as c:
-            c.execute("INSERT INTO sessions VALUES(?,?,?)", (th, user_id, time.time() + 7 * 86400))
-        return token
+            c.execute("INSERT INTO sessions(token_hash,user_id,expires,created,device) VALUES(?,?,?,?,?)",(th,user_id,time.time()+7*86400,time.time(),str(device)[:120]))
+        self._record_login(user_id,True,device); return token
+    def recovery_codes_generate(self,user,data):
+        if not verify_password(str(data.get("current_password","")),user.get("password_hash","")): raise ValueError("current_password_wrong")
+        codes=["-".join(secrets.token_hex(2).upper() for _ in range(2)) for _ in range(8)]
+        with self._db() as c:
+            c.execute("DELETE FROM recovery_codes WHERE user_id=?",(user["id"],))
+            for code in codes: c.execute("INSERT INTO recovery_codes(user_id,code_hash,used,created) VALUES(?,?,0,?)",(user["id"],hashlib.sha256(code.encode()).hexdigest(),time.time()))
+        return {"recovery_codes":codes}
+    def login_history(self,user,limit=50):
+        with self._db() as c: rows=c.execute("SELECT ok,ts,device FROM login_history WHERE user_id=? ORDER BY id DESC LIMIT ?",(user["id"],limit)).fetchall()
+        return [{"ok":bool(r[0]),"ts":r[1],"device":r[2] or ""} for r in rows]
+    def sessions_list(self,user,current_token=None):
+        cur=hashlib.sha256(current_token.encode()).hexdigest() if current_token else ""
+        with self._db() as c: rows=c.execute("SELECT token_hash,expires,created,device FROM sessions WHERE user_id=? ORDER BY created DESC",(user["id"],)).fetchall()
+        return [{"current":r[0]==cur,"expires":r[1],"created":r[2],"device":r[3] or ""} for r in rows]
+    def logout_others(self,user,current_token):
+        cur=hashlib.sha256((current_token or "").encode()).hexdigest()
+        with self._db() as c: cur2=c.execute("DELETE FROM sessions WHERE user_id=? AND token_hash!=?",(user["id"],cur))
+        return {"logged_out":cur2.rowcount}
+    def password_reset(self,user_id,recovery_code,new_password):
+        user=self.participants.get(user_id)
+        if not user or len(str(new_password))<4: raise ValueError("bad_reset")
+        if not self._use_recovery_code(user_id,recovery_code): raise ValueError("recovery_code_wrong")
+        with self._db() as c:
+            c.execute("UPDATE participants SET password_hash=?,updated=? WHERE id=?",(hash_password(str(new_password)),time.time(),user_id))
+            c.execute("DELETE FROM sessions WHERE user_id=?",(user_id,))
+        self._refresh_participants(); return {"ok":True}
+    def invite_link_create(self,user,channel_id):
+        if user.get("role")!="owner": raise ValueError("owner_only")
+        token=secrets.token_urlsafe(24)
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM channels WHERE id=?",(channel_id,)).fetchone(): raise ValueError("unknown_channel")
+            c.execute("INSERT INTO invite_links(token_hash,channel_id,expires,created) VALUES(?,?,?,?)",(hashlib.sha256(token.encode()).hexdigest(),channel_id,time.time()+7*86400,time.time()))
+        return {"invite_token":token,"channel_id":channel_id,"expires_in_sec":7*86400}
+    def invite_link_redeem(self,user,token):
+        h=hashlib.sha256(str(token).encode()).hexdigest()
+        with self._db() as c:
+            row=c.execute("SELECT id,channel_id,expires,used_by FROM invite_links WHERE token_hash=?",(h,)).fetchone()
+            if not row or row[3] or row[2]<time.time(): raise ValueError("invite_invalid")
+            c.execute("INSERT OR IGNORE INTO channel_participants(channel_id,participant_id,joined) VALUES(?,?,?)",(row[1],user["id"],time.time()))
+            c.execute("UPDATE invite_links SET used_by=? WHERE id=?",(user["id"],row[0]))
+        return {"channel_id":row[1],"joined":True}
+    def limits_settings(self):
+        return {"consecutive_limit":self.safety.config.get("consecutive_limit"),"cooldown_sec":self.safety.config.get("cooldown_sec")}
+    def update_limits_settings(self,user,data):
+        if user.get("role")!="owner": raise ValueError("owner_only")
+        if "consecutive_limit" in data:
+            v=int(data["consecutive_limit"])
+            if not 1<=v<=50: raise ValueError("bad_consecutive_limit")
+            self.safety.config["consecutive_limit"]=v; self._set_state("consecutive_limit",str(v))
+        return self.limits_settings()
 
     def user_for_token(self, token):
         if not token:
@@ -387,6 +461,15 @@ class Room:
                 p[key] = str(data[key]).strip()
         if "active" in data:
             p["active"] = bool(data["active"])
+        if "temperature" in data and data["temperature"] is not None:
+            p["temperature"]=float(data["temperature"])
+            if not 0<=p["temperature"]<=2: raise ValueError("bad_temperature")
+        if "memory_scope" in data and data["memory_scope"] is not None:
+            if data["memory_scope"] not in ("none","recent","all"): raise ValueError("bad_memory_scope")
+            p["memory_scope"]=data["memory_scope"]
+        if "memory_count" in data and data["memory_count"] is not None:
+            p["memory_count"]=int(data["memory_count"])
+            if not 0<=p["memory_count"]<=200: raise ValueError("bad_memory_count")
         if not p.get("name"):
             raise ValueError("name_required")
         p["mention_name"] = p.get("mention_name") or p["name"]
@@ -480,10 +563,10 @@ class Room:
         with self._db() as c:
             c.execute(
                 "UPDATE participants SET name=?,mention_name=?,badge_color=?,kind=?,provider=?,"
-                "model=?,role_prompt=?,active=?,password_hash=?,api_key_enc=?,updated=? WHERE id=?",
+                "model=?,role_prompt=?,active=?,password_hash=?,api_key_enc=?,temperature=?,memory_scope=?,memory_count=?,updated=? WHERE id=?",
                 (p["name"], p["mention_name"], p["badge_color"], p["kind"], p.get("provider"),
                  p.get("model"), p.get("role_prompt", ""), 1 if p.get("active", True) else 0,
-                 password_hash, api_key_enc, time.time(), pid))
+                 password_hash, api_key_enc, p.get("temperature"), p.get("memory_scope") or "recent", p.get("memory_count") or 20, time.time(), pid))
         self._refresh_participants()
         return public_participant(self.participants[pid], admin=True)
 
@@ -1031,8 +1114,12 @@ class Room:
         }
 
     # ---- @멘션 라우팅 / 게이트웨이 ----
-    def _recent_lines(self, channel_id=None):
-        recent = self.messages_after(0, channel_id=channel_id)[-20:]
+    def _recent_lines(self, channel_id=None, participant=None):
+        scope=(participant or {}).get("memory_scope") or "recent"
+        if scope=="none": return ""
+        count=int((participant or {}).get("memory_count") or 20)
+        msgs=self.messages_after(0, channel_id=channel_id)
+        recent = msgs if scope=="all" else msgs[-count:]
         return "\n".join(f"{m['author_name']}: {m['body']}" for m in recent)
 
     def _system_prompt(self, participant):
@@ -1041,7 +1128,7 @@ class Room:
             "대화에 한국어로 간결히 답하세요.")
 
     def _prompt_for(self, participant, channel_id=None):
-        return f"{self._system_prompt(participant)}\n\n{self._recent_lines(channel_id)}"
+        return f"{self._system_prompt(participant)}\n\n{self._recent_lines(channel_id, participant)}"
 
     def _api_key_for(self, participant):
         """DB 암호화 키를 복호화한다. 없으면 기존 .env Gemini 키로만 임시 대체."""
@@ -1060,7 +1147,7 @@ class Room:
                 text, tokens = self.api_client.generate(
                     participant["provider"], participant.get("model"),
                     self._api_key_for(participant),
-                    self._system_prompt(participant), self._recent_lines(channel_id))
+                    self._system_prompt(participant), self._recent_lines(channel_id, participant), temperature=participant.get("temperature"))
         except ApiError:
             self._stop_typing(pid)
             self._post_system(f"{participant['name']} 호출에 실패했습니다. 잠시 후 다시 불러 주세요.", channel_id)
@@ -1342,6 +1429,12 @@ def make_handler(room):
                     "Content-Security-Policy": "default-src 'none'; sandbox",
                     "Cache-Control": "private, no-store",
                     "Referrer-Policy": "no-referrer"})
+            if u.path == "/api/me/login-history":
+                return self._json(200, {"history": room.login_history(user)})
+            if u.path == "/api/me/sessions":
+                return self._json(200, {"sessions": room.sessions_list(user, self._token())})
+            if u.path == "/api/settings/limits":
+                return self._json(200, room.limits_settings())
             if u.path == "/api/monitor":
                 return self._json(200, room.monitor())
             return self._json(404, {"error": "not_found"})
@@ -1365,7 +1458,7 @@ def make_handler(room):
                 return self._json(201, {"attachment": att})
             data = self._body_json()
             if u.path == "/api/login":
-                token = room.login(str(data.get("id", "")), str(data.get("password", "")), data.get("otp"))
+                token = room.login(str(data.get("id", "")), str(data.get("password", "")), data.get("otp"), device=self.headers.get("User-Agent",""))
                 if not token:
                     return self._json(401, {"error": "bad_credentials"})
                 return self._json(200, {"ok": True}, extra={
@@ -1380,6 +1473,9 @@ def make_handler(room):
                 if not msg:
                     return self._json(409, {"error": reason})
                 return self._json(201, {"message": msg})
+            if u.path == "/api/password-reset":
+                try: return self._json(200, room.password_reset(str(data.get("id","")), data.get("recovery_code"), data.get("new_password","")))
+                except ValueError as e: return self._json(400, {"error": str(e), "guide": "복구 코드가 없으면 서버 관리자가 재설정해야 합니다."})
             user = self._user()
             if not user:
                 return self._json(401, {"error": "login_required"})
@@ -1387,6 +1483,20 @@ def make_handler(room):
                 room.logout(self._token())
                 return self._json(200, {"ok": True}, extra={
                     "Set-Cookie": "session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"})
+            if u.path == "/api/password-reset":
+                try: return self._json(200, room.password_reset(str(data.get("id","")), data.get("recovery_code"), data.get("new_password","")))
+                except ValueError as e: return self._json(400, {"error": str(e), "guide": "복구 코드가 없으면 서버 관리자가 재설정해야 합니다."})
+            if u.path == "/api/me/recovery-codes":
+                try: return self._json(200, room.recovery_codes_generate(user, data))
+                except ValueError as e: return self._json(400, {"error": str(e)})
+            if u.path == "/api/me/logout-others":
+                return self._json(200, room.logout_others(user, self._token()))
+            if u.path == "/api/invite/redeem":
+                try: return self._json(200, room.invite_link_redeem(user, data.get("token","")))
+                except ValueError as e: return self._json(400, {"error": str(e)})
+            if u.path == "/api/settings/limits":
+                try: return self._json(200, room.update_limits_settings(user, data))
+                except ValueError as e: return self._json(400, {"error": str(e)})
             if u.path == "/api/messages":
                 msg, reason = room.post_message(
                     user, str(data.get("body", "")),
@@ -1421,6 +1531,9 @@ def make_handler(room):
                 if m:  # AI를 이 방에서 내보내기
                     return self._json(200, room.remove_from_channel(
                         user, int(m.group(1)), unquote(m.group(2))))
+                m = re.fullmatch(r"/api/channels/(\d+)/invite-link", u.path)
+                if m:
+                    return self._json(201, room.invite_link_create(user, int(m.group(1))))
                 if u.path == "/api/participants":
                     return self._json(201, {"participant": room.create_participant(data)})
                 m = re.fullmatch(r"/api/participants/([^/]+)/bridge-token", u.path)

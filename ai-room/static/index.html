@@ -22,6 +22,11 @@
     <!-- 버튼: 로그인 카드 아래 '단톡방 입장하기', 아이디·비밀번호 입력 후 눌러 실행 -->
     <button id="login-btn" type="button" class="btn btn-primary">단톡방 입장하기</button>
     <p id="login-error" role="alert"></p>
+    <details><summary>비밀번호 찾기</summary>
+    <label>복구 코드 <input id="reset-code" class="field"></label>
+    <label>새 비밀번호 <input id="reset-pw" type="password" class="field"></label>
+    <button id="reset-btn" type="button" class="btn btn-secondary">복구 코드로 재설정</button>
+    <p>복구 코드가 없으면 서버 관리자가 재설정해야 합니다.</p></details>
   </div>
 </section>
 
@@ -169,6 +174,9 @@
         <button id="bridge-prompt-copy" type="button" class="btn btn-secondary">프롬프트 복사</button>
         <p id="bridge-prompt-copied" role="status"></p>
       </div>
+      <label>temperature <input id="pf-temperature" type="number" step="0.1" min="0" max="2" class="field"></label>
+      <label>기억 범위 <select id="pf-memory-scope" class="field select-field"><option value="none">없음</option><option value="recent">최근</option><option value="all">전체</option></select></label>
+      <label>기억 개수 <input id="pf-memory-count" type="number" min="0" max="200" class="field"></label>
       <label>역할 프롬프트 <textarea id="pf-prompt" rows="3" class="field"></textarea></label>
       <label>로그인 비밀번호 <input id="pf-password" type="password" autocomplete="new-password"
         placeholder="바꿀 때만 입력" class="field"></label>
@@ -188,6 +196,8 @@
     <label>초대할 AI <select id="invite-select" class="field select-field"></select></label>
     <!-- 버튼: AI 관리 '이 방에 초대', 고른 기존 AI를 지금 방에 넣는다 -->
     <button id="invite-existing-btn" type="button" class="btn btn-primary">이 방에 초대</button>
+    <button id="invite-link-btn" type="button" class="btn btn-secondary">초대 링크 만들기</button>
+    <p id="invite-link-out"></p>
     <ul id="room-member-list"></ul>
   </section>
   <!-- 버튼: AI 관리 맨 아래 '닫기', 저장하지 않고 창만 닫는다 -->
@@ -234,6 +244,17 @@
     <!-- 버튼: 설정 2단계 인증 '2단계 인증 끄기', 현재 비밀번호 확인 후 끈다 -->
     <button id="totp-disable" type="button" class="btn btn-secondary modal-cancel">2단계 인증 끄기</button>
     <p id="totp-error" role="alert"></p>
+    <h3>복구 코드·로그인 기록·기기</h3>
+    <button id="recovery-btn" type="button" class="btn btn-secondary">복구 코드 발급</button>
+    <pre id="recovery-out"></pre>
+    <button id="login-history-btn" type="button" class="btn btn-secondary">로그인 기록 보기</button>
+    <ul id="login-history"></ul>
+    <button id="sessions-btn" type="button" class="btn btn-secondary">로그인 기기 보기</button>
+    <ul id="sessions-list"></ul>
+    <button id="logout-others-btn" type="button" class="btn btn-secondary">다른 기기 로그아웃</button>
+    <h3>AI끼리 이어 대화</h3>
+    <label>연속 답글 횟수 제한 <input id="consecutive-limit" type="number" min="1" max="50" class="field"></label>
+    <button id="limits-save" type="button" class="btn btn-secondary">이어 대화 제한 저장</button>
   </section>
   <!-- 버튼: 설정 창 아래 '닫기', 창만 닫는다 -->
   <button id="settings-close" type="button" class="btn btn-secondary modal-cancel">닫기</button>

@@ -61,9 +61,9 @@ class UiStyleTest(unittest.TestCase):
                        'id="ai-manage-close"'):
             self.assertIn(marker, ai_manage)
 
-    def test_version_091(self):
-        self.assertIn('VERSION = "0.9.1"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn('APP_VERSION = "0.9.1"', JS)
+    def test_version_100(self):
+        self.assertIn('VERSION = "1.0.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('APP_VERSION = "1.0.0"', JS)
 
     def test_090_ui_markers(self):
         # 답장·수정·삭제·검색·첨부(버튼+드래그) 화면 요소
