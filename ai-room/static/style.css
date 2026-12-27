@@ -141,3 +141,15 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
   border-radius: 10px; padding: 10px; font-weight: 700; }
 .kind-tabs button[aria-selected="true"] { background: #1e56cb; color: #fff; border-color: #1e56cb; }
 .modal-cancel { border: 1px solid #434654; background: #282a31; color: #e2e2ec; border-radius: 10px; padding: 10px 16px; }
+
+/* 0.4.3 새 버전 플로팅 배너: 상단 가운데 고정, 모바일에서도 가로 스크롤 없음 */
+#version-banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+  z-index: 60; display: flex; align-items: center; gap: 10px;
+  width: max-content; max-width: min(560px, calc(100vw - 24px));
+  padding: 10px 12px; background: #1e56cb; color: #fff; border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0,0,0,.5); font-size: 14px; }
+#version-banner-text { overflow-wrap: anywhere; }
+#version-reload-btn { flex: none; border: 0; border-radius: 10px; padding: 8px 12px;
+  background: #fff; color: #1e56cb; font-weight: 700; }
+#version-close-btn { flex: none; border: 1px solid rgba(255,255,255,.6); border-radius: 10px;
+  padding: 8px 10px; background: transparent; color: #fff; }

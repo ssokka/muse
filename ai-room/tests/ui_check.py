@@ -12,7 +12,8 @@
   않고, 스크린샷에도 임시 계정 화면만 담긴다.
 - 점검: 데스크톱 1280px·모바일 390px 스크린샷, 로그인, 참여자 관리(설정 창)
   열기/취소(닫기)/저장, '+ 초대' 모달 탭 전환(있을 때), 전체 설정 창,
-  @전체·개별 @멘션 자동완성, 가로 스크롤 0, 모달이 화면 안에 있는지.
+  @전체·개별 @멘션 자동완성, 새 버전 플로팅 배너(감지·닫기·새로고침),
+  가로 스크롤 0, 모달이 화면 안에 있는지.
 - 아직 없는 기능('+ 초대' 모달, @전체)은 SKIP으로 보고한다. --strict면 실패다.
 - 어머니뮤즈 검증 단계에서는 이 스크립트 실행 결과(PASS/FAIL/SKIP)를 필수로
   포함하고, FAIL 항목은 배포 전에 수정한다.
@@ -160,6 +161,15 @@ def check_viewport(browser, base, user, password, label, width, height, shots):
     page.screenshot(path=str(shots / f"{label}-settings.png"))
     dialog_inside(page, "#settings-dialog", label)
     no_h_scroll(page, f"{label} 설정")
+    page.click("#settings-close")  # 취소/닫기
+    page.wait_for_timeout(300)
+    closed = page.evaluate("() => !document.querySelector('#settings-dialog').open")
+    report("PASS" if closed else "FAIL", f"{label} 설정 창 닫기(취소)")
+
+    # 참여자 전용 모달(0.4.1 분리): 목록 선택/저장/취소
+    page.click("#participants-btn")
+    page.wait_for_selector("#participants-dialog[open]", timeout=5000)
+    page.wait_for_timeout(500)
     items = page.locator("#admin-list .admin-item")
     if items.count():
         items.nth(1 if items.count() > 1 else 0).click()  # 참여자 선택
@@ -169,13 +179,11 @@ def check_viewport(browser, base, user, password, label, width, height, shots):
         report("FAIL" if err else "PASS", f"{label} 참여자 저장", err)
     else:
         report("FAIL", f"{label} 참여자 목록", "admin-item 없음")
-    page.click("#settings-close")  # 취소/닫기
+    page.click("#participants-cancel")
     page.wait_for_timeout(300)
-    closed = page.evaluate("() => !document.querySelector('#settings-dialog').open")
-    report("PASS" if closed else "FAIL", f"{label} 설정 창 닫기(취소)")
 
     # '+ 초대' 모달 + 탭 전환 (0.4.1 기능: 없으면 SKIP)
-    invite = page.get_by_role("button", name="+ 초대")
+    invite = page.locator("#invite-btn:not([hidden])")
     if invite.count():
         invite.first.click()
         page.wait_for_timeout(500)
@@ -186,7 +194,7 @@ def check_viewport(browser, base, user, password, label, width, height, shots):
             page.wait_for_timeout(200)
         report("PASS", f"{label} + 초대 모달 탭 전환", f"탭 {tabs.count()}개")
         no_h_scroll(page, f"{label} 초대")
-        cancel = page.get_by_role("button", name="취소")
+        cancel = page.locator("#participants-cancel")
         if cancel.count():
             cancel.first.click()
         else:
@@ -216,8 +224,49 @@ def check_viewport(browser, base, user, password, label, width, height, shots):
         report("PASS", f"{label} @전체 자동완성", ", ".join(texts))
     else:
         report("SKIP", f"{label} @전체 자동완성", "아직 없음(0.4.1)")
+
     page.fill("#send-input", "")
     no_h_scroll(page, f"{label} 최종")
+    # 새 버전 플로팅 배너 (0.4.3): 평소 숨김 → healthz 버전이 바뀌면 표시 → 닫기 → 새로고침
+    banner = page.locator("#version-banner")
+    if banner.count() == 0:
+        report("FAIL", f"{label} 새 버전 배너", "#version-banner 없음")
+    else:
+        hidden0 = page.evaluate("() => document.querySelector('#version-banner').hidden")
+        report("PASS" if hidden0 else "FAIL", f"{label} 새 버전 배너 평소 숨김")
+        fake = {"version": "9.9.9", "changelog": "점검용 변경 내용"}
+        page.route("**/healthz", lambda route: route.fulfill(
+            status=200, content_type="application/json",
+            body=json.dumps({"ok": True, **fake})))
+        page.evaluate("() => window.aiRoomCheckVersion()")
+        try:
+            page.wait_for_selector("#version-banner:not([hidden])", timeout=5000)
+            text = page.inner_text("#version-banner-text")
+            ok = "9.9.9" in text and "점검용 변경 내용" in text
+            report("PASS" if ok else "FAIL", f"{label} 새 버전 배너 표시", text)
+        except Exception:
+            report("FAIL", f"{label} 새 버전 배너 표시", "배너가 뜨지 않음")
+        page.screenshot(path=str(shots / f"{label}-version-banner.png"))
+        no_h_scroll(page, f"{label} 배너")
+        page.click("#version-close-btn")  # 닫기: 배너만 숨김
+        page.wait_for_timeout(300)
+        closed = page.evaluate("() => document.querySelector('#version-banner').hidden")
+        page.evaluate("() => window.aiRoomCheckVersion()")  # 같은 버전은 다시 안 뜸
+        page.wait_for_timeout(300)
+        still = page.evaluate("() => document.querySelector('#version-banner').hidden")
+        report("PASS" if closed and still else "FAIL",
+               f"{label} 새 버전 배너 닫기", f"닫힘={closed} 재표시없음={still}")
+        fake["version"] = "9.9.10"  # 더 새 버전이면 다시 표시
+        page.evaluate("() => window.aiRoomCheckVersion()")
+        try:
+            page.wait_for_selector("#version-banner:not([hidden])", timeout=5000)
+            with page.expect_navigation(timeout=10000):
+                page.click("#version-reload-btn")  # 새로고침: 페이지 다시 불러오기
+            report("PASS", f"{label} 새 버전 배너 새로고침")
+        except Exception as e:
+            report("FAIL", f"{label} 새 버전 배너 새로고침", str(e).splitlines()[0][:120])
+        page.unroute("**/healthz")
+
     page.close()
 
 

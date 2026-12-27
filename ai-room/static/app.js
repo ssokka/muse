@@ -448,3 +448,33 @@ $("totp-disable").addEventListener("click", async () => {
     $("totp-error").textContent="2단계 인증이 꺼졌습니다.";
   } catch(e){ $("totp-error").textContent="실패: "+e.message; }
 });
+
+// ---- 새 버전 감지(0.4.3): 60초마다 /healthz를 확인해 버전이 바뀌면 플로팅 배너 ----
+// 지금 화면 버전은 이 파일에 박힌 값이다. 서버가 새 버전으로 바뀌면 healthz 버전과 달라진다.
+const APP_VERSION = "0.4.3";
+let dismissedVersion = "";
+async function checkVersion() {
+  try {
+    const r = await fetch("/healthz", {cache: "no-store"});
+    if (!r.ok) return;
+    const data = await r.json();
+    if (data.version && data.version !== APP_VERSION &&
+        data.version !== dismissedVersion) {
+      $("version-banner-text").textContent =
+        `새 버전 ${data.version}이 나왔어요.` +
+        (data.changelog ? ` ${data.changelog}` : "");
+      $("version-banner").hidden = false;
+      $("version-banner").dataset.version = data.version;
+    }
+  } catch (e) { /* 연결이 끊긴 동안은 배너를 띄우지 않는다 */ }
+}
+// 버튼: 배너 오른쪽 '새로고침', 새 버전 감지 시 눌러 페이지를 다시 불러온다
+$("version-reload-btn").addEventListener("click", () => location.reload());
+// 버튼: 배너 오른쪽 끝 '닫기', 눌러 배너만 숨기고 같은 버전은 다시 띄우지 않는다
+$("version-close-btn").addEventListener("click", () => {
+  dismissedVersion = $("version-banner").dataset.version || "";
+  $("version-banner").hidden = true;
+});
+window.aiRoomCheckVersion = checkVersion; // ui_check 배너 점검용
+checkVersion();
+setInterval(checkVersion, 60000);
