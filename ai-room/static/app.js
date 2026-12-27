@@ -4,6 +4,7 @@ let me = null, lastId = 0, stopped = false;
 let participants = [], lastDateKey = "";
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
+const APP_VERSION = "0.6.0"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -17,6 +18,56 @@ async function api(path, opts) {
   if (!r.ok) throw Object.assign(new Error(data.error || r.status), {status: r.status, data});
   return data;
 }
+
+
+// ---- 페이지 안 플로팅 대화창(0.6.0): 크롬 기본 대화창 대신 쓴다 ----
+// 버튼: 아래 '취소'는 아무것도 하지 않고 닫고, 오른쪽 실행 버튼은 입력값·승인을
+// 돌려준다. ESC·바깥 클릭도 취소와 같다. 알림은 '확인' 버튼 하나로 닫는다.
+let floatingResolve = null, floatingCancelValue = false;
+function floatingFinish(value) {
+  const resolve = floatingResolve;
+  floatingResolve = null;
+  if ($("floating-dialog").open) $("floating-dialog").close();
+  if (resolve) resolve(value);
+}
+function floatingDialog({title, message = "", inputLabel = null,
+                         confirmText = "확인", danger = false, hideCancel = false}) {
+  if (floatingResolve) floatingFinish(floatingCancelValue);
+  floatingCancelValue = inputLabel ? null : false;
+  $("floating-title").textContent = title;
+  $("floating-message").textContent = message;
+  $("floating-message").hidden = !message;
+  $("floating-input-row").hidden = !inputLabel;
+  $("floating-input-label").textContent = inputLabel || "";
+  $("floating-input").value = "";
+  $("floating-cancel").hidden = hideCancel;
+  const confirmBtn = $("floating-confirm");
+  confirmBtn.textContent = confirmText;
+  confirmBtn.className = "btn " + (danger ? "btn-danger" : "btn-primary");
+  return new Promise((resolve) => {
+    floatingResolve = resolve;
+    $("floating-dialog").showModal();
+    (inputLabel ? $("floating-input") : confirmBtn).focus();
+  });
+}
+function floatingPrompt(title, inputLabel, confirmText) {
+  return floatingDialog({title, inputLabel, confirmText});
+}
+function floatingConfirm(title, message, confirmText) {
+  return floatingDialog({title, message, confirmText, danger: true});
+}
+function floatingAlert(title, message) {
+  return floatingDialog({title, message, confirmText: "확인", hideCancel: true});
+}
+$("floating-confirm").addEventListener("click", () =>
+  floatingFinish($("floating-input-row").hidden ? true : $("floating-input").value));
+$("floating-cancel").addEventListener("click", () => floatingFinish(floatingCancelValue));
+$("floating-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); $("floating-confirm").click(); }
+});
+$("floating-dialog").addEventListener("close", () => {
+  if (floatingResolve) floatingFinish(floatingCancelValue);
+});
 
 function renderStop() {
   const label = stopped ? "재개" : "비상 정지";
@@ -43,7 +94,7 @@ function renderTyping() {
     if (me && me.role === "owner") {
       // 버튼: 작업 모니터 입력 중 항목 오른쪽 '취소', 주인만 눌러 입력 중·전달 작업을 취소
       const btn = document.createElement("button");
-      btn.type = "button"; btn.className = "cancel-btn"; btn.textContent = "취소";
+      btn.type = "button"; btn.className = "btn btn-danger-outline cancel-btn"; btn.textContent = "취소";
       btn.addEventListener("click", async () => {
         await api(`/api/typing/${encodeURIComponent(t.participant_id)}/cancel`,
                   {method: "POST", body: "{}"});
@@ -219,23 +270,31 @@ $("channel-select").addEventListener("change", async (e) => {
   await poll();
 });
 $("channel-add-btn").addEventListener("click", async () => {
-  const name = prompt("새 채널 이름");
+  // 플로팅 입력창: 상단 '채널 추가' → 이름 입력 후 '만들기', '취소'는 만들지 않음
+  const name = await floatingPrompt("새 채널", "채널 이름", "만들기");
   if (!name || !name.trim()) return;
-  const data = await api("/api/channels", {method: "POST", body: JSON.stringify({name: name.trim()})});
-  currentChannelId = data.channel.id;
-  resetMessages();
-  await loadChannels();
-  await poll();
+  try {
+    const data = await api("/api/channels", {method: "POST", body: JSON.stringify({name: name.trim()})});
+    currentChannelId = data.channel.id;
+    resetMessages();
+    await loadChannels();
+    await poll();
+  } catch (err) { await floatingAlert("채널을 만들지 못했어요", err.message); }
 });
 $("channel-delete-btn").addEventListener("click", async () => {
   const cur = channels.find((c) => c.id === currentChannelId);
   if (!cur || cur.is_default) return; // 기본 채널은 삭제 불가
-  if (!confirm(`'${cur.name}' 채널과 그 채널 메시지를 모두 삭제할까요?`)) return;
-  await api(`/api/channels/${cur.id}`, {method: "DELETE"});
-  currentChannelId = null;
-  resetMessages();
-  await loadChannels();
-  await poll();
+  // 플로팅 확인창: '삭제'를 눌러야 삭제, '취소'·ESC·바깥 클릭은 삭제하지 않음
+  const ok = await floatingConfirm("채널 삭제",
+    `'${cur.name}' 채널과 그 채널 메시지를 모두 삭제할까요?`, "삭제");
+  if (!ok) return;
+  try {
+    await api(`/api/channels/${cur.id}`, {method: "DELETE"});
+    currentChannelId = null;
+    resetMessages();
+    await loadChannels();
+    await poll();
+  } catch (err) { await floatingAlert("채널을 삭제하지 못했어요", err.message); }
 });
 
 $("login-btn").addEventListener("click", async () => {
@@ -255,7 +314,7 @@ function renderMention() {
   box.innerHTML = "";
   mentionItems.forEach((p, i) => {
     const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "mention-item"; btn.setAttribute("role", "option");
+    btn.type = "button"; btn.className = "btn btn-ghost mention-item"; btn.setAttribute("role", "option");
     btn.setAttribute("aria-selected", i === mentionIndex ? "true" : "false");
     const avatar = document.createElement("span");
     avatar.className = "avatar"; avatar.textContent = (p.name || "?").slice(0, 1);
@@ -312,7 +371,7 @@ $("send-form").addEventListener("submit", async (e) => {
     closeMention();
     // 입력 중 표시는 서버 상태로 poll에서 받아온다(타임아웃·취소 포함)
     await poll();
-  } catch (err) { alert("보내지 못했어요: " + err.message); }
+  } catch (err) { await floatingAlert("보내지 못했어요", err.message); }
 });
 
 // 작업 모니터 패널(좁은 화면에서 열고 닫기) + 설정 창(내부 개발 메모)
@@ -326,6 +385,7 @@ $("settings-btn").addEventListener("click", async () => {
 });
 $("settings-close").addEventListener("click", () => $("settings-dialog").close());
 $("participants-cancel").addEventListener("click", () => $("participants-dialog").close());
+$("participants-close").addEventListener("click", () => $("participants-dialog").close());
 // 모든 모달: ESC(기본 dialog 동작)와 바깥(배경) 클릭으로 닫기
 for (const dlg of document.querySelectorAll("dialog")) {
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
@@ -360,7 +420,7 @@ $("stop-confirm").addEventListener("click", async () => {
   $("stop-dialog").close();
 });
 
-// ---- 설정: 참여자 관리(주인만) + 내 프로필 ----
+// ---- 참여자 설정: 참여자 관리(주인만) + 내 프로필 / 방 전체 설정: 방 정보 ----
 let adminParticipants = [], editingId = null;
 function pfKindRows() {
   const apiKind = $("pf-kind").value === "api";
@@ -394,6 +454,8 @@ function fillForm(p) {
   pfKindRows();
 }
 async function loadSettings() {
+  $("room-setting-name").value = me ? (me.room_name || "") : "";
+  $("room-setting-version").value = APP_VERSION;
   if (me) {
     $("my-name").value = me.name; $("my-id").value = me.id;
     $("my-mention").value = me.mention_name || me.name;
@@ -418,7 +480,7 @@ async function loadSettings() {
   for (const p of adminParticipants) {
     const li = document.createElement("li");
     const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "admin-item";
+    btn.type = "button"; btn.className = "btn btn-secondary admin-item";
     btn.textContent = `${p.name} @${p.mention_name || p.name} · ` +
       (p.role === "owner" ? "주인" : p.kind === "api"
         ? `API ${p.provider}/${p.model}${p.has_api_key ? " · 키 있음" : " · 키 없음"}`
@@ -507,7 +569,6 @@ $("totp-disable").addEventListener("click", async () => {
 
 // ---- 새 버전 감지(0.4.3): 60초마다 /healthz를 확인해 버전이 바뀌면 플로팅 배너 ----
 // 지금 화면 버전은 이 파일에 박힌 값이다. 서버가 새 버전으로 바뀌면 healthz 버전과 달라진다.
-const APP_VERSION = "0.5.1";
 let dismissedVersion = "";
 async function checkVersion() {
   try {

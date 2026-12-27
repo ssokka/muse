@@ -153,3 +153,74 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
   background: #fff; color: #1e56cb; font-weight: 700; }
 #version-close-btn { flex: none; border: 1px solid rgba(255,255,255,.6); border-radius: 10px;
   padding: 8px 10px; background: transparent; color: #fff; }
+
+/* 0.6.0 UI/스타일 통일: 버튼·입력칸·드롭다운·팝업 공통 규격.
+   모든 버튼은 .btn(+primary/secondary/danger/danger-outline/ghost),
+   모든 입력칸·드롭다운·텍스트영역은 .field(+.select-field)를 쓴다. */
+:root {
+  --ui-bg: #282a31; --ui-surface: #1d1f27; --ui-border: #434654;
+  --ui-text: #e2e2ec; --ui-muted: #c3c6d6; --ui-primary: #1e56cb;
+  --ui-primary-hover: #4170e6; --ui-danger: #dc2626; --ui-danger-text: #ffb4ab;
+  --ui-focus: #5f8bff; --ui-radius: 10px; --ui-control-h: 40px;
+}
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--ui-control-h); padding: 8px 14px; border-radius: var(--ui-radius);
+  border: 1px solid transparent; font: inherit; font-size: 14px; font-weight: 600;
+  line-height: 1.25; cursor: pointer; white-space: nowrap; }
+.btn:focus-visible, .field:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.btn-primary { background: var(--ui-primary); color: #fff; border-color: var(--ui-primary); }
+.btn-primary:hover { background: var(--ui-primary-hover); border-color: var(--ui-primary-hover); }
+.btn-secondary { background: var(--ui-bg); color: var(--ui-text); border-color: var(--ui-border); }
+.btn-secondary:hover { border-color: var(--ui-muted); }
+.btn-danger { background: var(--ui-danger); color: #fff; border-color: var(--ui-danger); font-weight: 700; }
+.btn-danger:hover { filter: brightness(1.12); }
+.btn-danger-outline { background: var(--ui-bg); color: var(--ui-danger-text); border-color: var(--ui-border); }
+.btn-ghost { background: transparent; color: var(--ui-text); border-color: transparent; }
+.field { min-height: var(--ui-control-h); padding: 9px 12px; border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius); background: var(--ui-bg); color: var(--ui-text);
+  font: inherit; font-size: 15px; width: 100%; }
+.field:focus { outline: 2px solid var(--ui-focus); outline-offset: 1px; border-color: var(--ui-focus); }
+.field[readonly] { color: var(--ui-muted); }
+textarea.field { min-height: auto; resize: vertical; }
+input[type="color"].field { padding: 4px; height: var(--ui-control-h); cursor: pointer; }
+input[type="checkbox"].field { width: 18px; height: 18px; min-height: auto; padding: 0;
+  accent-color: var(--ui-primary); flex: none; }
+/* 드롭다운: 크롬 기본 화살표 대신 공통 화살표, 상단 채널 선택도 같은 규격 */
+.select-field { appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23c3c6d6' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; }
+.select-field option { background: var(--ui-surface); color: var(--ui-text); }
+header .select-field { width: auto; max-width: min(220px, 52vw); font-weight: 600; }
+header .btn { flex: none; }
+#channel-add-btn, #channel-delete-btn { margin-left: 0; }
+/* 팝업(모달·플로팅 대화창) 공통 규격 */
+.modal { border: 1px solid var(--ui-border); border-radius: 16px; padding: 22px;
+  background: var(--ui-surface); color: var(--ui-text);
+  width: min(560px, 94vw); max-height: 90dvh; overflow-y: auto;
+  box-shadow: 0 18px 48px rgba(0,0,0,.55); }
+.modal::backdrop { background: rgba(0,0,0,.6); }
+.modal h2 { margin: 0 0 8px; font-size: 19px; }
+.modal h3 { margin: 18px 0 10px; font-size: 15px; }
+.modal label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+.modal label.check { display: flex; align-items: center; gap: 8px; }
+.dialog-desc { margin: 0 0 12px; color: var(--ui-muted); font-size: 13px; line-height: 1.5; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.floating-dialog { width: min(400px, 94vw); }
+.floating-dialog p { margin: 0 0 12px; line-height: 1.55; overflow-wrap: anywhere; }
+#floating-input-row { margin-bottom: 4px; }
+/* 기존 개별 규격을 공통 규격에 맞춤(모양 유지, 크기·모서리만 통일) */
+#login-btn, #send-btn { min-height: 48px; border-radius: 12px; font-size: 16px; }
+.login-card .field, #send-input { min-height: 48px; border-radius: 12px; font-size: 16px; }
+#send-input { border-radius: 999px; }
+#send-btn { border-radius: 999px; }
+.stop-btn-panel { width: 100%; min-height: 48px; }
+.kind-tabs .kind-tab { flex: 1; color: var(--ui-muted); }
+.kind-tabs .kind-tab[aria-selected="true"] { background: var(--ui-primary); color: #fff;
+  border-color: var(--ui-primary); }
+.admin-item { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; }
+.mention-item { width: 100%; justify-content: flex-start; text-align: left; }
+.cancel-btn { min-height: 28px; padding: 2px 8px; margin-left: 8px; font-size: 12px; }
+#version-banner .btn { min-height: 36px; }
+#version-reload-btn { background: #fff; color: var(--ui-primary); border-color: #fff; }
+#version-close-btn { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
+#participants-close { margin-top: 14px; }

@@ -14,6 +14,9 @@
   열기/취소(닫기)/저장, '+ 초대' 모달 탭 전환(있을 때), 전체 설정 창,
   @전체·개별 @멘션 자동완성, 새 버전 플로팅 배너(감지·닫기·새로고침),
   가로 스크롤 0, 모달이 화면 안에 있는지.
+- 0.6.0: 버튼·입력칸·드롭다운·팝업 공통 스타일, 맨 위 채널 드롭다운 규격,
+  크롬 기본 prompt/confirm/alert 없이 페이지 안 플로팅 창(채널 추가 취소/만들기·
+  채널 삭제 취소/삭제), 참여자 설정과 방 전체 설정 분리도 점검한다.
 - 아직 없는 기능('+ 초대' 모달, @전체)은 SKIP으로 보고한다. --strict면 실패다.
 - 어머니뮤즈 검증 단계에서는 이 스크립트 실행 결과(PASS/FAIL/SKIP)를 필수로
   포함하고, FAIL 항목은 배포 전에 수정한다.
@@ -155,12 +158,79 @@ def check_viewport(browser, base, user, password, label, width, height, shots):
     page.screenshot(path=str(shots / f"{label}-room.png"))
     no_h_scroll(page, label)
 
+    # 0.6.0 스타일 통일: 공통 클래스 + 맨 위 드롭다운이 상단 버튼과 같은 규격
+    style = page.evaluate("""() => {
+      const cs = (el) => { const c = getComputedStyle(el);
+        return {h: el.getBoundingClientRect().height, r: c.borderRadius,
+                cls: el.className}; };
+      return {channel: cs(document.querySelector('#channel-select')),
+              addBtn: cs(document.querySelector('#channel-add-btn')),
+              sendInput: cs(document.querySelector('#send-input')),
+              appearance: getComputedStyle(
+                document.querySelector('#channel-select')).appearance};
+    }""")
+    ok = ("field select-field" in style["channel"]["cls"]
+          and abs(style["channel"]["h"] - style["addBtn"]["h"]) <= 1
+          and style["channel"]["r"] == style["addBtn"]["r"]
+          and style["appearance"] == "none")
+    report("PASS" if ok else "FAIL", f"{label} 맨 위 드롭다운·버튼 스타일 통일",
+           str(style))
+
+    # 0.6.0 플로팅 대화창: 채널 추가 취소 → 만들기 → 삭제 취소 → 삭제.
+    # 크롬 기본 대화창이 뜨면(native dialog 이벤트) 실패로 기록한다.
+    native = []
+    page.on("dialog", lambda d: (native.append(d.type), d.dismiss()))
+    if page.locator("#channel-add-btn:not([hidden])").count():
+        page.click("#channel-add-btn")
+        page.wait_for_selector("#floating-dialog[open]", timeout=5000)
+        page.fill("#floating-input", "취소될 채널")
+        page.click("#floating-cancel")  # 취소: 만들지 않음
+        page.wait_for_timeout(300)
+        names = page.locator("#channel-select option").all_inner_texts()
+        report("PASS" if not any("취소될" in n for n in names) else "FAIL",
+               f"{label} 플로팅 채널 추가 취소", ", ".join(names))
+        page.click("#channel-add-btn")
+        page.wait_for_selector("#floating-dialog[open]", timeout=5000)
+        page.fill("#floating-input", "점검 채널")
+        page.click("#floating-confirm")  # 만들기
+        page.wait_for_timeout(700)
+        names = page.locator("#channel-select option").all_inner_texts()
+        report("PASS" if any("점검 채널" in n for n in names) else "FAIL",
+               f"{label} 플로팅 채널 추가 만들기", ", ".join(names))
+        page.screenshot(path=str(shots / f"{label}-channel.png"))
+        if page.locator("#channel-delete-btn:not([hidden])").count():
+            page.click("#channel-delete-btn")
+            page.wait_for_selector("#floating-dialog[open]", timeout=5000)
+            page.keyboard.press("Escape")  # ESC도 취소와 같음: 삭제 안 됨
+            page.wait_for_timeout(300)
+            names = page.locator("#channel-select option").all_inner_texts()
+            report("PASS" if any("점검 채널" in n for n in names) else "FAIL",
+                   f"{label} 플로팅 채널 삭제 ESC 취소", ", ".join(names))
+            page.click("#channel-delete-btn")
+            page.wait_for_selector("#floating-dialog[open]", timeout=5000)
+            page.click("#floating-confirm")  # 삭제
+            page.wait_for_timeout(700)
+            names = page.locator("#channel-select option").all_inner_texts()
+            report("PASS" if not any("점검 채널" in n for n in names) else "FAIL",
+                   f"{label} 플로팅 채널 삭제", ", ".join(names))
+    report("PASS" if not native else "FAIL",
+           f"{label} 크롬 기본 대화창 없음", ", ".join(native))
+
     # 전체 설정 창 + 참여자 관리 열기/저장/취소(닫기)
     page.click("#settings-btn")
     page.wait_for_selector("#settings-dialog[open]", timeout=5000)
     page.screenshot(path=str(shots / f"{label}-settings.png"))
     dialog_inside(page, "#settings-dialog", label)
     no_h_scroll(page, f"{label} 설정")
+    # 0.6.0 설정 분리: 메인 설정은 방 전체 설정만(참여자·내 프로필 입력칸 없음)
+    sep = page.evaluate("""() => ({
+      settingsHasParticipant: !!document.querySelector(
+        '#settings-dialog [id^="pf-"], #settings-dialog [id^="my-"]'),
+      roomName: document.querySelector('#room-setting-name').value,
+      version: document.querySelector('#room-setting-version').value})""")
+    report("PASS" if not sep["settingsHasParticipant"] and sep["roomName"]
+           and sep["version"] else "FAIL",
+           f"{label} 방 전체 설정 분리", str(sep))
     page.click("#settings-close")  # 취소/닫기
     page.wait_for_timeout(300)
     closed = page.evaluate("() => !document.querySelector('#settings-dialog').open")
@@ -170,6 +240,10 @@ def check_viewport(browser, base, user, password, label, width, height, shots):
     page.click("#participants-btn")
     page.wait_for_selector("#participants-dialog[open]", timeout=5000)
     page.wait_for_timeout(500)
+    # 0.6.0 설정 분리: 내 프로필·계정은 참여자 창에 있다
+    has_profile = page.evaluate(
+        "() => !!document.querySelector('#participants-dialog #my-save')")
+    report("PASS" if has_profile else "FAIL", f"{label} 참여자 설정 분리")
     items = page.locator("#admin-list .admin-item")
     if items.count():
         items.nth(1 if items.count() > 1 else 0).click()  # 참여자 선택

@@ -20,8 +20,8 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.5.1"
-CHANGELOG = "채널 삭제 API와 화면 버튼을 추가했어요. 삭제하면 그 채널 메시지도 함께 지워지고 기본 채널은 삭제할 수 없어요."
+VERSION = "0.6.0"
+CHANGELOG = "버튼·입력칸·드롭다운·팝업 스타일을 통일하고, 채널 추가·삭제와 오류 알림을 페이지 안 플로팅 창으로 바꿨어요. 참여자 설정과 방 전체 설정을 분리했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
                   ".env를 반드시 백업하세요.")
