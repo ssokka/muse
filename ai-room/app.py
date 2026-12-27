@@ -4,16 +4,17 @@
 참여자 목록은 서버 설정 파일에서 불러온다(이름 하드코딩 금지 M01).
 상한값은 설정 파일의 limits에서 읽는다(코드 하드코딩 금지).
 """
-import argparse, hashlib, hmac, json, os, secrets, sqlite3, sys, time
+import argparse, hashlib, hmac, json, os, re, secrets, sqlite3, sys, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 from safety_limits import Safety, load_config
+from gateway import GeminiClient, GeminiError, parse_mentions
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 
 
@@ -35,7 +36,7 @@ def verify_password(password, stored):
 
 
 class Room:
-    def __init__(self, config_path, db_path):
+    def __init__(self, config_path, db_path, gemini=None):
         self.config_path = config_path
         self.db_path = db_path
         self.reload_config()
@@ -43,6 +44,7 @@ class Room:
         self._init_db()
         self.purge_old_messages()  # 앱 시작 시 30일 지난 잡담 실제 삭제
         self.safety.emergency_stop = self._get_state("emergency_stop") == "1"
+        self.gemini = gemini or GeminiClient(model=self.gemini_model)
 
     def reload_config(self):
         cfg = {}
@@ -50,6 +52,7 @@ class Room:
             with open(self.config_path, encoding="utf-8") as f:
                 cfg = json.load(f)
         self.room_name = cfg.get("room_name", "AI 단톡방")
+        self.gemini_model = cfg.get("gemini_model")
         # 참여자: 서버 설정에서만 불러온다(M01). 형식: id, name, role(owner|ai), password_hash
         self.participants = {p["id"]: p for p in cfg.get("participants", [])}
         limits = dict(cfg.get("limits", {}))
@@ -74,6 +77,11 @@ class Room:
             CREATE TABLE IF NOT EXISTS sessions(
               token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS bridge_tasks(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              participant_id TEXT NOT NULL, message_id INTEGER NOT NULL,
+              prompt TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+              created REAL NOT NULL, done REAL);
             """)
 
     def _get_state(self, key):
@@ -114,17 +122,17 @@ class Room:
                 c.execute("DELETE FROM sessions WHERE token_hash=?", (th,))
 
     # ---- 메시지 ----
-    def post_message(self, user, body):
+    def post_message(self, user, body, tokens=0):
         body = (body or "").strip()
         if not body:
             return None, "empty"
         if len(body) > 4000:
             return None, "too_long"
         if user.get("role") == "ai":
-            ok, reason = self.safety.check_call(user["id"])
+            ok, reason = self.safety.check_call(user["id"], tokens)
             if not ok:
                 return None, reason
-            self.safety.record_call(user["id"])
+            self.safety.record_call(user["id"], tokens)
         with self._db() as c:
             cur = c.execute("INSERT INTO messages(author_id,body,kind,ts) VALUES(?,?,?,?)",
                             (user["id"], body, "chat", time.time()))
@@ -155,6 +163,95 @@ class Room:
             rows = c.execute("SELECT * FROM messages WHERE id>? ORDER BY id LIMIT ?",
                              (after, limit)).fetchall()
         return [self._row(r) for r in rows]
+
+    # ---- @멘션 라우팅 / 게이트웨이 ----
+    def _prompt_for(self, participant):
+        recent = self.messages_after(0)[-20:]
+        lines = [f"{m['author_name']}: {m['body']}" for m in recent]
+        return (f"당신은 AI 단톡방 참여자 '{participant['name']}'입니다. "
+                f"아래 대화에 한국어로 간결히 답하세요.\n\n" + "\n".join(lines))
+
+    def _run_gemini(self, participant):
+        try:
+            text, tokens = self.gemini.generate(self._prompt_for(participant))
+        except GeminiError:
+            self._post_system(f"{participant['name']} 호출에 실패했습니다. 잠시 후 다시 불러 주세요.")
+            return {"participant_id": participant["id"], "status": "error"}
+        msg, reason = self.post_message(participant, text, tokens=tokens)
+        if not msg:
+            return {"participant_id": participant["id"], "status": "blocked", "reason": reason}
+        return {"participant_id": participant["id"], "status": "replied", "message_id": msg["id"]}
+
+    def _post_system(self, body):
+        with self._db() as c:
+            c.execute("INSERT INTO messages(author_id,body,kind,ts) VALUES(?,?,?,?)",
+                      ("system", body, "system", time.time()))
+
+    def route_mentions(self, message, sync=False):
+        """멘션된 AI에게 라우팅한다. 호출 전 상한·비상 정지를 검사한다."""
+        author = self.participants.get(message["author_id"], {})
+        if author.get("role") == "owner":
+            self.safety.reset_consecutive()
+        routes = []
+        for pid in parse_mentions(message["body"], self.participants):
+            if pid == message["author_id"]:
+                continue
+            participant = self.participants[pid]
+            ok, reason = self.safety.check_call(pid)
+            if not ok:
+                routes.append({"participant_id": pid, "status": "blocked", "reason": reason})
+                continue
+            kind = participant.get("kind", "bridge")
+            if kind == "gemini":
+                if not self.gemini.configured:
+                    routes.append({"participant_id": pid, "status": "blocked",
+                                   "reason": "gemini_key_missing"})
+                elif sync:
+                    routes.append(self._run_gemini(participant))
+                else:
+                    threading.Thread(target=self._run_gemini, args=(participant,),
+                                     daemon=True).start()
+                    routes.append({"participant_id": pid, "status": "calling"})
+            else:  # bridge: 팀장뮤즈 전달 다리 큐에 넣는다
+                task_id = self._enqueue_bridge(participant, message)
+                routes.append({"participant_id": pid, "status": "queued", "task_id": task_id})
+        return routes
+
+    def _enqueue_bridge(self, participant, message):
+        with self._db() as c:
+            row = c.execute(
+                "SELECT id FROM bridge_tasks WHERE participant_id=? AND message_id=? "
+                "AND status='pending'", (participant["id"], message["id"])).fetchone()
+            if row:
+                return row["id"]
+            cur = c.execute(
+                "INSERT INTO bridge_tasks(participant_id,message_id,prompt,created) "
+                "VALUES(?,?,?,?)",
+                (participant["id"], message["id"], self._prompt_for(participant), time.time()))
+            return cur.lastrowid
+
+    def bridge_tasks(self, status="pending"):
+        with self._db() as c:
+            rows = c.execute("SELECT * FROM bridge_tasks WHERE status=? ORDER BY id",
+                             (status,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def bridge_reply(self, task_id, body):
+        """전달 다리로 받은 답을 해당 참여자 이름으로 게시한다(상한 검사 포함)."""
+        with self._db() as c:
+            row = c.execute("SELECT * FROM bridge_tasks WHERE id=?", (task_id,)).fetchone()
+        if not row or row["status"] != "pending":
+            return None, "task_not_pending"
+        participant = self.participants.get(row["participant_id"])
+        if not participant:
+            return None, "unknown_participant"
+        msg, reason = self.post_message(participant, body)
+        if not msg:
+            return None, reason
+        with self._db() as c:
+            c.execute("UPDATE bridge_tasks SET status='done', done=? WHERE id=?",
+                      (time.time(), task_id))
+        return msg, "ok"
 
     # ---- 비상 정지 ----
     def set_emergency_stop(self, user, stop):
@@ -237,6 +334,10 @@ def make_handler(room):
                 after = int(parse_qs(u.query).get("after", ["0"])[0] or 0)
                 return self._json(200, {"messages": room.messages_after(after),
                                         "emergency_stop": room.safety.emergency_stop})
+            if u.path == "/api/bridge/tasks":  # 팀장뮤즈 전달 다리 전용(주인 계정만)
+                if user.get("role") != "owner":
+                    return self._json(403, {"error": "owner_only"})
+                return self._json(200, {"tasks": room.bridge_tasks()})
             return self._json(404, {"error": "not_found"})
 
         def do_POST(self):
@@ -260,6 +361,15 @@ def make_handler(room):
                 if not msg:
                     return self._json(429 if reason not in ("empty", "too_long") else 400,
                                       {"error": reason})
+                routes = room.route_mentions(msg)
+                return self._json(201, {"message": msg, "routes": routes})
+            m = re.fullmatch(r"/api/bridge/tasks/(\d+)/reply", u.path)
+            if m:  # 팀장뮤즈 전달 다리 전용(주인 계정만)
+                if user.get("role") != "owner":
+                    return self._json(403, {"error": "owner_only"})
+                msg, reason = room.bridge_reply(int(m.group(1)), str(data.get("body", "")))
+                if not msg:
+                    return self._json(409, {"error": reason})
                 return self._json(201, {"message": msg})
             if u.path == "/api/emergency-stop":
                 stop = bool(data.get("stop", True))

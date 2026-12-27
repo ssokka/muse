@@ -1,4 +1,4 @@
-# ai-room 0.1.1 (MVP)
+# ai-room 0.2.0
 
 에레이님 전용 무료 AI 단톡방. OCI + Docker + Tailscale 내부망 전용,
 외부 공개 포트 0개, OCI 인바운드 전면 차단, 서비스는 Tailscale 인터페이스에만 바인딩.
@@ -41,3 +41,14 @@ sqlite3 data/ai-room.db ".tables"
 ```
 
 배포는 주인님 승인 후에만 한다. 적히지 않은 명령으로 배포하지 않는다.
+
+## AI 연동 (0.2.0)
+
+- `@이름` 또는 `@id`로 멘션한 AI만 답한다. 호출 전 상한·비상 정지를 검사하고
+  응답 토큰 사용량을 상한에 기록한다.
+- `kind: "gemini"` 참여자는 Gemini 무료 API를 직접 호출한다. 키는 서버
+  `~/docker/ai-room/.env`의 `GEMINI_API_KEY`로만 두고 git·Issue·채팅에 올리지 않는다.
+  모델은 config.json `gemini_model`로 바꾼다.
+- `kind: "bridge"` 참여자(뮤즈·키링)는 팀장뮤즈 전달 다리 큐에 쌓인다.
+  주인 계정으로 `GET /api/bridge/tasks` 조회,
+  `POST /api/bridge/tasks/<id>/reply`로 답을 게시한다.

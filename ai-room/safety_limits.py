@@ -51,6 +51,10 @@ class Safety:
                 if sum(e[2] for e in ev) + tokens > self.config[tok_tot]: return False, tok_tot
         return True, "ok"
 
+    def reset_consecutive(self):
+        # 주인 발언 시 연속 답글 카운터를 초기화한다.
+        self._consecutive.clear()
+
     def record_call(self, ai, tokens=0, now=None, consecutive=True):
         now = time.time() if now is None else now
         self._events.append((now, ai, tokens))

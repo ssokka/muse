@@ -7,6 +7,9 @@ services:
     build: .
     container_name: ai-room
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     environment:
       AI_ROOM_HOST: "0.0.0.0"
       AI_ROOM_PORT: "8080"

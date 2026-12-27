@@ -1,1 +1,38 @@
-{"limits":{"chat_retention_days":30,"consecutive_limit":6,"cooldown_sec":600,"daily_per_ai":200,"daily_tokens_per_ai":200000,"daily_tokens_total":1000000,"daily_total":800,"error_suppress_sec":600,"hourly_per_ai":30,"hourly_total":120},"participants":[{"id":"owner","name":"주인","password_hash":"python3 app.py --hash-password '비밀번호' 출력값으로 교체","role":"owner"},{"id":"ai-1","name":"AI 1","password_hash":"개인별 비밀번호 해시로 교체","role":"ai"}],"room_name":"AI 단톡방"}
+{
+ "limits": {
+  "chat_retention_days": 30,
+  "consecutive_limit": 6,
+  "cooldown_sec": 600,
+  "daily_per_ai": 200,
+  "daily_tokens_per_ai": 200000,
+  "daily_tokens_total": 1000000,
+  "daily_total": 800,
+  "error_suppress_sec": 600,
+  "hourly_per_ai": 30,
+  "hourly_total": 120
+ },
+ "participants": [
+  {
+   "id": "owner",
+   "name": "주인",
+   "password_hash": "python3 app.py --hash-password '비밀번호' 출력값으로 교체",
+   "role": "owner"
+  },
+  {
+   "id": "gemini",
+   "name": "제미나이",
+   "password_hash": "개인별 비밀번호 해시로 교체",
+   "role": "ai",
+   "kind": "gemini"
+  },
+  {
+   "id": "bridge-1",
+   "name": "전달 AI 1",
+   "password_hash": "개인별 비밀번호 해시로 교체",
+   "role": "ai",
+   "kind": "bridge"
+  }
+ ],
+ "room_name": "AI 단톡방",
+ "gemini_model": "gemini-2.5-flash"
+}
