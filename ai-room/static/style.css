@@ -30,7 +30,7 @@ header { grid-area: head; display: flex; align-items: center; gap: 10px; flex-wr
 #room-name { font-weight: 700; font-size: 17px; }
 #conn { color: #c3c6d6; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 .conn-dot { width: 8px; height: 8px; border-radius: 999px; background: #16a34a; display: inline-block; }
-#monitor-btn, #settings-btn, #participants-btn, #invite-btn { margin-left: auto; background: #282a31; color: #e2e2ec;
+#monitor-btn, #settings-btn, #side-toggle-btn, #ai-manage-btn { margin-left: auto; background: #282a31; color: #e2e2ec;
   border: 1px solid #434654; border-radius: 10px; padding: 8px 12px; }
 #settings-btn { margin-left: 0; }
 .stop-btn { background: #dc2626; color: #fff; border: 0; border-radius: 10px;
@@ -129,17 +129,6 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
   border-radius: 10px; padding: 10px 16px; }
 
 /* 0.4.1 UX 분리: 참여자 모달·초대 탭·모달 취소/저장 */
-#participants-btn, #invite-btn { margin-left: 0; }
-#participants-dialog { width: min(560px, 94vw); max-height: 90dvh; overflow-y: auto; }
-#participants-dialog label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; margin-bottom: 10px; }
-#participants-dialog label.check { display: flex; align-items: center; gap: 8px; }
-#participants-dialog input, #participants-dialog select, #participants-dialog textarea {
-  padding: 10px; border: 1px solid #434654; border-radius: 10px; background: #282a31; color: #e2e2ec; font: inherit; width: 100%; }
-#participants-dialog label.check input { width: auto; }
-.kind-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-.kind-tabs button { flex: 1; border: 1px solid #434654; background: #282a31; color: #c3c6d6;
-  border-radius: 10px; padding: 10px; font-weight: 700; }
-.kind-tabs button[aria-selected="true"] { background: #1e56cb; color: #fff; border-color: #1e56cb; }
 .modal-cancel { border: 1px solid #434654; background: #282a31; color: #e2e2ec; border-radius: 10px; padding: 10px 16px; }
 
 /* 0.4.3 새 버전 플로팅 배너: 상단 가운데 고정, 모바일에서도 가로 스크롤 없음 */
@@ -214,13 +203,73 @@ header .btn { flex: none; }
 #send-input { border-radius: 999px; }
 #send-btn { border-radius: 999px; }
 .stop-btn-panel { width: 100%; min-height: 48px; }
-.kind-tabs .kind-tab { flex: 1; color: var(--ui-muted); }
-.kind-tabs .kind-tab[aria-selected="true"] { background: var(--ui-primary); color: #fff;
-  border-color: var(--ui-primary); }
 .admin-item { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; }
 .mention-item { width: 100%; justify-content: flex-start; text-align: left; }
 .cancel-btn { min-height: 28px; padding: 2px 8px; margin-left: 8px; font-size: 12px; }
 #version-banner .btn { min-height: 36px; }
 #version-reload-btn { background: #fff; color: var(--ui-primary); border-color: #fff; }
 #version-close-btn { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
-#participants-close { margin-top: 14px; }
+
+
+/* 0.8.0 AI 관리·접기 펴기·배지·대표 이미지.
+   대표 이미지는 외부 주소 없이 코드 안 SVG로 그리고, 방 목록에서는 작게,
+   AI 관리에서는 크게 표시한다. */
+.avatar svg { width: 62%; height: 62%; display: block; }
+.avatar-sm { width: 26px; height: 26px; }
+.avatar-lg { width: 56px; height: 56px; }
+.badge-api { background: #14532d; color: #bbf7d0; }
+.badge-bridge { background: #3b1d6a; color: #ddd6fe; }
+.badge-owner { background: #1e3a8a; color: #dbeafe; }
+.badge-all { background: #1e56cb; color: #fff; }
+.participant-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel-head h2 { margin: 0; }
+.panel-toggle { min-height: 32px; padding: 4px 10px; font-size: 12px; flex: none; }
+#side-toggle-btn, #ai-manage-btn { margin-left: 0; }
+#monitor-btn { margin-left: auto; }
+/* 좁은 화면: 접힘=숨김, 펴면 왼쪽/오른쪽 서랍으로 연다 */
+#side.open { display: block; position: fixed; top: 0; left: 0; bottom: 0;
+  width: min(300px, 86vw); z-index: 20; border-right: 1px solid #434654;
+  box-shadow: 8px 0 24px rgba(0,0,0,.45); }
+#ai-manage-dialog { width: min(620px, 94vw); max-height: 90dvh; overflow-y: auto; }
+#ai-manage-dialog label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+#ai-manage-dialog label.check { display: flex; align-items: center; gap: 8px; }
+.add-kind-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.add-kind-card { flex-direction: column; align-items: center; gap: 4px; padding: 16px 10px;
+  white-space: normal; text-align: center; }
+.add-kind-card[aria-pressed="true"] { background: var(--ui-primary); color: #fff;
+  border-color: var(--ui-primary); }
+.add-kind-icon { width: 44px; height: 44px; display: grid; place-items: center; }
+.add-kind-icon svg { width: 100%; height: 100%; display: block; }
+.add-kind-name { font-size: 16px; font-weight: 800; }
+.add-kind-desc { font-size: 12px; font-weight: 500; opacity: .85; }
+.admin-item { gap: 12px; }
+.admin-item[aria-pressed="true"] { border-color: var(--ui-focus); }
+.admin-item-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.admin-item-text small { color: var(--ui-muted); font-weight: 500; }
+.key-link-row { margin: -2px 0 12px; font-size: 13px; }
+.key-link-row a { color: #93c5fd; }
+#bridge-prompt-copied { color: #bbf7d0; font-size: 13px; min-height: 1em; }
+#ai-manage-close { margin-top: 14px; }
+@media (min-width: 1024px) {
+  #monitor-btn { display: inline-flex; }
+  #side.open, #status.open { position: static; width: auto; box-shadow: none; }
+  /* 접힌 패널은 접기/펴기 버튼만 남는 좁은 띠로 줄고, 본문은 숨긴다 */
+  #room.side-collapsed { grid-template-columns: 52px 1fr 300px; }
+  #room.status-collapsed { grid-template-columns: 260px 1fr 52px; }
+  #room.side-collapsed.status-collapsed { grid-template-columns: 52px 1fr 52px; }
+  #room.side-collapsed #side, #room.status-collapsed #status { padding: 12px 6px; }
+  #room.side-collapsed #side .panel-body,
+  #room.status-collapsed #status .panel-body,
+  #room.side-collapsed #side .panel-head h2,
+  #room.status-collapsed #status .panel-head h2 { display: none; }
+  #room.side-collapsed #side .panel-head,
+  #room.status-collapsed #status .panel-head { justify-content: center; }
+}
+@media (max-width: 560px) {
+  .add-kind-cards { grid-template-columns: 1fr; }
+  .avatar-lg { width: 48px; height: 48px; }
+}
+
+/* 좁은 화면 서랍이 상단 버튼을 가리지 않게 헤더를 서랍 위에 둔다 */
+header { position: relative; z-index: 30; }

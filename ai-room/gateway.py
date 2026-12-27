@@ -16,16 +16,20 @@ import urllib.request
 # API형 프리셋: 제공자별 엔드포인트와 기본 모델. 모델은 참여자별로 바꿀 수 있다.
 PROVIDERS = {
     "openai": {"label": "OpenAI", "default_model": "gpt-4o-mini",
-               "url": "https://api.openai.com/v1/chat/completions", "style": "openai"},
+               "url": "https://api.openai.com/v1/chat/completions", "style": "openai",
+               "key_url": "https://platform.openai.com/api-keys"},
     "anthropic": {"label": "Anthropic", "default_model": "claude-3-5-haiku-latest",
-                  "url": "https://api.anthropic.com/v1/messages", "style": "anthropic"},
+                  "url": "https://api.anthropic.com/v1/messages", "style": "anthropic",
+                   "key_url": "https://console.anthropic.com/settings/keys"},
     "gemini": {"label": "Gemini", "default_model": "gemini-2.5-flash",
                "url": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-               "style": "gemini"},
+               "style": "gemini", "key_url": "https://aistudio.google.com/apikey"},
     "groq": {"label": "Groq", "default_model": "llama-3.3-70b-versatile",
-             "url": "https://api.groq.com/openai/v1/chat/completions", "style": "openai"},
+             "url": "https://api.groq.com/openai/v1/chat/completions", "style": "openai",
+             "key_url": "https://console.groq.com/keys"},
     "openrouter": {"label": "OpenRouter", "default_model": "openai/gpt-4o-mini",
-                   "url": "https://openrouter.ai/api/v1/chat/completions", "style": "openai"},
+                   "url": "https://openrouter.ai/api/v1/chat/completions", "style": "openai",
+                   "key_url": "https://openrouter.ai/keys"},
 }
 
 GEMINI_ENDPOINT = PROVIDERS["gemini"]["url"]

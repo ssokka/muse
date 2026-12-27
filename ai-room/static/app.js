@@ -4,7 +4,7 @@ let me = null, lastId = 0, stopped = false;
 let participants = [], allParticipants = [], lastDateKey = ""; // participants=이 방, all=전체
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
-const APP_VERSION = "0.7.0"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "0.8.0"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -19,6 +19,47 @@ async function api(path, opts) {
   return data;
 }
 
+
+
+// ---- 대표 이미지·연결 방식 배지(0.8.0): 외부 이미지 없이 코드 안 SVG로 그린다 ----
+// 이름이 아니라 실제 연결 방식(kind)으로 구분한다. 예: 이름이 키링이어도
+// kind가 bridge면 비서형(전달 다리) 배지와 그림으로 표시한다.
+const KIND_ICONS = {
+  owner: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l-1.2-8.2L8 12l4-6 4 6 5.2-3.2L20 17z" fill="currentColor"/><rect x="4" y="18.4" width="16" height="2" rx="1" fill="currentColor"/></svg>',
+  api: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M9 7V4M15 7V4M9 20v-3M15 20v-3M7 9H4M7 15H4M20 9h-3M20 15h-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  bridge: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="8.5" cy="10.5" r="1.3" fill="currentColor"/><circle cx="12.5" cy="10.5" r="1.3" fill="currentColor"/><circle cx="16.5" cy="10.5" r="1.3" fill="currentColor"/></svg>',
+  all: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5z" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".65"/><path d="M16.4 15.2c2.7.2 4.5 1.8 5.1 4.8h-4.2c-.3-2-1-3.6-2-4.7z" fill="currentColor" opacity=".65"/></svg>',
+};
+function kindOf(p) {
+  if (!p) return "bridge";
+  if (p.id === "__all__") return "all";
+  if (p.role === "owner" || p.kind === "owner") return "owner";
+  return p.kind === "api" ? "api" : "bridge";
+}
+function badgeText(p) {
+  const kind = kindOf(p);
+  return kind === "owner" ? "주인" : kind === "api" ? "API형"
+    : kind === "all" ? "모두" : "비서형(전달 다리)";
+}
+function badgeEl(p) {
+  const badge = document.createElement("span");
+  badge.className = "badge badge-" + kindOf(p);
+  badge.textContent = badgeText(p);
+  return badge;
+}
+// size: "sm"(방 목록·멘션) | ""(메시지) | "lg"(AI 관리)
+function avatarEl(p, size) {
+  const avatar = document.createElement("span");
+  avatar.className = "avatar" + (size ? " avatar-" + size : "");
+  avatar.innerHTML = KIND_ICONS[kindOf(p)];
+  avatar.style.background = (p && p.badge_color) || "#364571";
+  avatar.title = badgeText(p);
+  avatar.setAttribute("aria-hidden", "true");
+  return avatar;
+}
+for (const el of document.querySelectorAll("[data-kind-icon]")) {
+  el.innerHTML = KIND_ICONS[el.dataset.kindIcon] || "";
+}
 
 // ---- 페이지 안 플로팅 대화창(0.6.0): 크롬 기본 대화창 대신 쓴다 ----
 // 버튼: 아래 '취소'는 아무것도 하지 않고 닫고, 오른쪽 실행 버튼은 입력값·승인을
@@ -143,16 +184,11 @@ async function loadParticipants() {
   ul.innerHTML = "";
   for (const p of participants) {
     const li = document.createElement("li");
-    const avatar = document.createElement("span");
-    avatar.className = "avatar"; avatar.textContent = (p.name || "?").slice(0, 1);
-    avatar.style.background = p.badge_color || "#364571";
     const name = document.createElement("span");
+    name.className = "participant-name";
     name.textContent = p.name + (me && p.id === me.id ? " (나)" : "") +
       (p.active ? "" : " (비활성)");
-    const badge = document.createElement("span");
-    badge.className = "badge" + (p.role === "owner" ? " owner" : "");
-    badge.textContent = p.role === "owner" ? "주인" : (p.kind === "api" ? "API" : "전달");
-    li.append(avatar, name, badge);
+    li.append(avatarEl(p, "sm"), name, badgeEl(p));
     ul.appendChild(li);
   }
 }
@@ -175,20 +211,17 @@ function appendMessage(m) {
   const row = document.createElement("div");
   row.className = "msg-row" + (mine ? " mine" : "") + (system ? " system" : "");
   if (!system && !mine) {
-    const avatar = document.createElement("span");
-    avatar.className = "avatar"; avatar.textContent = (m.author_name || "?").slice(0, 1);
-    avatar.style.background = m.badge_color || "#364571";
-    row.appendChild(avatar);
+    row.appendChild(avatarEl(participantById(m.author_id) ||
+      {role: m.author_role, kind: m.author_kind, badge_color: m.badge_color}));
   }
   const wrap = document.createElement("div");
   if (!system) {
     const meta = document.createElement("div");
     meta.className = "msg-meta";
     const name = document.createElement("b"); name.textContent = m.author_name;
-    const author = participantById(m.author_id);
-    const badge = document.createElement("span");
-    badge.className = "badge" + (author && author.role === "owner" ? " owner" : "");
-    badge.textContent = author && author.role === "owner" ? "주인" : "AI";
+    const author = participantById(m.author_id) ||
+      {role: m.author_role, kind: m.author_kind};
+    const badge = badgeEl(author);
     const time = document.createElement("small");
     time.textContent = when.toLocaleTimeString("ko-KR", {hour: "2-digit", minute: "2-digit"});
     meta.append(name, badge, time);
@@ -259,7 +292,7 @@ async function enter() {
   const ownerOnly = me.role !== "owner";
   $("stop-btn").hidden = ownerOnly;
   $("stop-btn-panel").hidden = ownerOnly;
-  $("invite-btn").hidden = ownerOnly;
+  $("ai-manage-btn").hidden = ownerOnly;
   // 로그인 화면 완전 분리: 인증 뒤에만 방 화면으로 전환
   document.body.dataset.screen = "room";
   $("login").hidden = true;
@@ -328,11 +361,8 @@ function renderMention() {
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "btn btn-ghost mention-item"; btn.setAttribute("role", "option");
     btn.setAttribute("aria-selected", i === mentionIndex ? "true" : "false");
-    const avatar = document.createElement("span");
-    avatar.className = "avatar"; avatar.textContent = (p.name || "?").slice(0, 1);
     const label = document.createElement("span"); label.textContent = "@" + (p.mention_name || p.name);
-    const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = p.id === "__all__" ? "모두" : "AI";
-    btn.append(avatar, label, badge);
+    btn.append(avatarEl(p, "sm"), label, badgeEl(p));
     btn.addEventListener("mousedown", (e) => { e.preventDefault(); pickMention(p); });
     box.appendChild(btn);
   });
@@ -386,33 +416,58 @@ $("send-form").addEventListener("submit", async (e) => {
   } catch (err) { await floatingAlert("보내지 못했어요", err.message); }
 });
 
-// 작업 모니터 패널(좁은 화면에서 열고 닫기) + 설정 창(내부 개발 메모)
-$("monitor-btn").addEventListener("click", () => {
-  const open = $("status").classList.toggle("open");
-  $("monitor-btn").setAttribute("aria-expanded", open ? "true" : "false");
-});
+// ---- 왼쪽 참여자·오른쪽 작업 모니터 접기/펴기(0.8.0): 접힌 상태를 기억한다 ----
+function storedCollapsed(key) {
+  const v = localStorage.getItem(key);
+  if (v === "1") return true;
+  if (v === "0") return false;
+  return window.innerWidth < 1024; // 좁은 화면 기본값은 접힘(서랍으로 연다)
+}
+let sideCollapsed = storedCollapsed("ai-room-side-collapsed");
+let statusCollapsed = storedCollapsed("ai-room-status-collapsed");
+function applyPanelState() {
+  const room = $("room");
+  room.classList.toggle("side-collapsed", sideCollapsed);
+  room.classList.toggle("status-collapsed", statusCollapsed);
+  $("side").classList.toggle("open", !sideCollapsed);
+  $("status").classList.toggle("open", !statusCollapsed);
+  for (const [btn, collapsed, label] of [
+      [$("side-toggle-btn"), sideCollapsed, "참여자 목록"],
+      [$("side-collapse-btn"), sideCollapsed, "참여자 목록"],
+      [$("monitor-btn"), statusCollapsed, "작업 모니터"],
+      [$("status-collapse-btn"), statusCollapsed, "작업 모니터"]]) {
+    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    if (btn.classList.contains("panel-toggle")) {
+      btn.textContent = collapsed ? "펴기" : "접기";
+      btn.setAttribute("aria-label", label + (collapsed ? " 펴기" : " 접기"));
+    }
+  }
+  localStorage.setItem("ai-room-side-collapsed", sideCollapsed ? "1" : "0");
+  localStorage.setItem("ai-room-status-collapsed", statusCollapsed ? "1" : "0");
+}
+function toggleSide() { sideCollapsed = !sideCollapsed; applyPanelState(); }
+function toggleStatus() { statusCollapsed = !statusCollapsed; applyPanelState(); }
+$("side-toggle-btn").addEventListener("click", toggleSide);
+$("side-collapse-btn").addEventListener("click", toggleSide);
+$("monitor-btn").addEventListener("click", toggleStatus);
+$("status-collapse-btn").addEventListener("click", toggleStatus);
+applyPanelState();
+
+// 메인 설정(방 전체 설정과 내 계정만) / AI 관리 전용 화면 열기
 $("settings-btn").addEventListener("click", async () => {
   await loadSettings().catch(() => {});
   $("settings-dialog").showModal();
 });
 $("settings-close").addEventListener("click", () => $("settings-dialog").close());
-$("participants-cancel").addEventListener("click", () => $("participants-dialog").close());
-$("participants-close").addEventListener("click", () => $("participants-dialog").close());
+$("ai-manage-btn").addEventListener("click", async () => {
+  await loadAiManage().catch(() => {});
+  $("ai-manage-dialog").showModal();
+});
+$("ai-manage-close").addEventListener("click", () => $("ai-manage-dialog").close());
 // 모든 모달: ESC(기본 dialog 동작)와 바깥(배경) 클릭으로 닫기
 for (const dlg of document.querySelectorAll("dialog")) {
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
 }
-// 참여자 전용 모달 열기 / 초대 버튼은 새 초대 상태로 열기
-$("participants-btn").addEventListener("click", async () => {
-  await loadSettings().catch(() => {});
-  $("participants-dialog").showModal();
-});
-$("invite-btn").addEventListener("click", async () => {
-  await loadSettings().catch(() => {});
-  fillForm(null);
-  $("participants-dialog").showModal();
-  $("pf-id").focus();
-});
 
 // 비상 정지: 상단·작업 모니터 패널 버튼 모두 확인 창 '정지 실행'을 눌러야 중단
 async function toggleStop() {
@@ -432,22 +487,72 @@ $("stop-confirm").addEventListener("click", async () => {
   $("stop-dialog").close();
 });
 
-// ---- 참여자 설정: 참여자 관리(주인만) + 내 프로필 / 방 전체 설정: 방 정보 ----
-let adminParticipants = [], editingId = null;
+// ---- AI 관리(주인만): AI 목록·AI 추가·AI별 설정 / 메인 설정: 방 전체+내 계정 ----
+let adminParticipants = [], editingId = null, providers = [];
+function updateKeyLink() {
+  const prov = providers.find((v) => v.id === $("pf-provider").value);
+  const link = $("pf-key-link");
+  if (prov && prov.key_url) {
+    link.href = prov.key_url;
+    link.textContent = `키가 없으면 여기서 키 만들기 (${prov.label})`;
+    $("pf-key-link-row").hidden = false;
+  } else {
+    $("pf-key-link-row").hidden = true;
+  }
+}
+function bridgePromptText() {
+  const name = $("pf-name").value.trim() || "(AI 이름)";
+  const mention = $("pf-mention").value.trim() || name;
+  return [
+    `너는 ai-room AI 단톡방에 비서형(전달 다리) AI '${name}'(@${mention})으로 초대됐어.`,
+    "아래 순서대로 연결해 줘.",
+    "1. 주인에게 전달 토큰을 받아. 토큰은 이 문구에 넣지 말고 따로 안전하게 받아.",
+    "2. 작업 조회: GET /api/bridge/tasks (헤더 X-Bridge-Token: 받은 토큰)",
+    "3. 새 작업이 오면 내용을 읽고 답을 만들어.",
+    "4. 답 게시: POST /api/bridge/tasks/<작업번호>/reply, 본문 {\"body\": \"답 내용\"} (같은 헤더)",
+    "5. 토큰은 다른 사람이나 방 글에 적지 마. 연결이 되면 주인에게 됐다고 알려 줘.",
+  ].join("\n");
+}
+function updateBridgePrompt() { $("bridge-prompt").value = bridgePromptText(); }
 function pfKindRows() {
   const apiKind = $("pf-kind").value === "api";
-  $("tab-api").setAttribute("aria-selected", apiKind ? "true" : "false");
-  $("tab-bridge").setAttribute("aria-selected", apiKind ? "false" : "true");
+  $("add-api-btn").setAttribute("aria-pressed", apiKind ? "true" : "false");
+  $("add-bridge-btn").setAttribute("aria-pressed", apiKind ? "false" : "true");
   $("pf-provider-row").hidden = !apiKind;
   $("pf-model-row").hidden = !apiKind;
   $("pf-key-row").hidden = !apiKind;
+  if (!apiKind) $("pf-key-link-row").hidden = true; else updateKeyLink();
+  $("pf-bridge-row").hidden = apiKind;
   $("pf-token").hidden = apiKind || !editingId;
+  if (!apiKind) updateBridgePrompt();
 }
 $("pf-kind").addEventListener("change", pfKindRows);
-$("tab-api").addEventListener("click", () => { $("pf-kind").value = "api"; pfKindRows(); });
-$("tab-bridge").addEventListener("click", () => { $("pf-kind").value = "bridge"; pfKindRows(); });
+$("pf-provider").addEventListener("change", updateKeyLink);
+for (const id of ["pf-name", "pf-mention"]) $(id).addEventListener("input", updateBridgePrompt);
+// AI 추가 카드: 고른 연결 방식으로 새 AI 입력칸을 연다
+function startAdd(kind) {
+  fillForm(null);
+  $("pf-kind").value = kind;
+  pfKindRows();
+  $("pf-id").focus();
+}
+$("add-api-btn").addEventListener("click", () => startAdd("api"));
+$("add-bridge-btn").addEventListener("click", () => startAdd("bridge"));
+// 버튼: '프롬프트 복사', 비서를 불러들이는 문구를 클립보드에 복사한다
+$("bridge-prompt-copy").addEventListener("click", async () => {
+  updateBridgePrompt();
+  const text = $("bridge-prompt").value;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) { // 클립보드 권한이 없으면 선택해서 직접 복사하게 한다
+    $("bridge-prompt").select();
+    document.execCommand("copy");
+  }
+  $("bridge-prompt-copied").textContent = "복사했습니다. 비서에게 붙여넣으세요.";
+});
 function fillForm(p) {
   editingId = p ? p.id : null;
+  $("pf-form-title").textContent = p ? `AI 설정 — ${p.name}` : "AI 설정 — 새 AI";
   $("pf-id").value = p ? p.id : "";
   $("pf-id").disabled = !!p;
   $("pf-name").value = p ? p.name : "";
@@ -463,9 +568,11 @@ function fillForm(p) {
   $("pf-password").value = "";
   $("pf-active").checked = p ? !!p.active : true;
   $("admin-error").textContent = "";
+  $("bridge-prompt-copied").textContent = "";
   pfKindRows();
 }
 async function loadSettings() {
+  // 메인 설정은 방 전체 설정과 내 계정만 다룬다.
   $("room-setting-name").value = me ? (me.room_name || "") : "";
   $("room-setting-version").value = APP_VERSION;
   if (me) {
@@ -473,36 +580,48 @@ async function loadSettings() {
     $("my-mention").value = me.mention_name || me.name;
     $("my-color").value = me.badge_color || "#364571";
   }
-  $("admin-box").hidden = !me || me.role !== "owner";
+}
+async function loadAiManage() {
   if (!me || me.role !== "owner") return;
   const data = await api("/api/admin/participants");
   adminParticipants = data.participants;
+  providers = data.providers || [];
   $("secret-warning").textContent = (data.secret_configured ? "" : "AI_ROOM_SECRET이 없습니다. ")
     + data.secret_warning;
   const sel = $("pf-provider");
-  if (!sel.options.length) {
-    for (const prov of data.providers) {
-      const opt = document.createElement("option");
-      opt.value = prov.id; opt.textContent = `${prov.label} (${prov.default_model})`;
-      sel.appendChild(opt);
-    }
+  const keep = sel.value;
+  sel.innerHTML = "";
+  for (const prov of providers) {
+    const opt = document.createElement("option");
+    opt.value = prov.id; opt.textContent = `${prov.label} (${prov.default_model})`;
+    sel.appendChild(opt);
   }
+  if (keep) sel.value = keep;
   const ul = $("admin-list");
   ul.innerHTML = "";
   for (const p of adminParticipants) {
+    if (p.role === "owner") continue; // 주인 계정은 메인 설정에서 다룬다
     const li = document.createElement("li");
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "btn btn-secondary admin-item";
-    btn.textContent = `${p.name} @${p.mention_name || p.name} · ` +
-      (p.role === "owner" ? "주인" : p.kind === "api"
-        ? `API ${p.provider}/${p.model}${p.has_api_key ? " · 키 있음" : " · 키 없음"}`
-        : `전달 다리${p.has_bridge_token ? " · 토큰 있음" : " · 토큰 없음"}`) +
+    btn.setAttribute("aria-pressed", p.id === editingId ? "true" : "false");
+    const text = document.createElement("span");
+    text.className = "admin-item-text";
+    const title = document.createElement("b");
+    title.textContent = `${p.name} @${p.mention_name || p.name}`;
+    const sub = document.createElement("small");
+    sub.textContent = (p.kind === "api"
+      ? `${p.provider}/${p.model}${p.has_api_key ? " · 키 있음" : " · 키 없음"}`
+      : `전달 다리${p.has_bridge_token ? " · 토큰 있음" : " · 토큰 없음"}`) +
       (p.active ? "" : " · 비활성");
+    text.append(title, sub);
+    // AI 관리에서는 대표 이미지를 크게, 연결 방식 배지를 함께 표시한다
+    btn.append(avatarEl(p, "lg"), text, badgeEl(p));
     btn.addEventListener("click", () => fillForm(p));
     li.appendChild(btn);
     ul.appendChild(li);
   }
-  fillForm(adminParticipants.find((p) => p.id === editingId) || null);
+  fillForm(adminParticipants.find((p) => p.id === editingId && p.role !== "owner") || null);
   renderRoomInvite();
 }
 function renderRoomInvite() {
@@ -541,7 +660,7 @@ function renderRoomInvite() {
       try {
         await api(`/api/channels/${currentChannelId}/participants/${encodeURIComponent(p.id)}`,
                   {method: "DELETE"});
-        await loadChannels(); await loadParticipants(); await loadSettings();
+        await loadChannels(); await loadParticipants(); await loadAiManage();
       } catch (e) { $("admin-error").textContent = "내보내기 실패: " + e.message; }
     });
     li.append(span, btn);
@@ -554,7 +673,7 @@ $("invite-existing-btn").addEventListener("click", async () => {
   try {
     await api(`/api/channels/${currentChannelId}/participants`,
               {method: "POST", body: JSON.stringify({participant_id: pid})});
-    await loadChannels(); await loadParticipants(); await loadSettings();
+    await loadChannels(); await loadParticipants(); await loadAiManage();
   } catch (e) { $("admin-error").textContent = "초대 실패: " + e.message; }
 });
 $("pf-new").addEventListener("click", () => fillForm(null));
@@ -578,7 +697,7 @@ $("pf-save").addEventListener("click", async () => {
       editingId = r.participant.id;
     }
     $("pf-key").value = ""; $("pf-password").value = "";
-    await loadSettings(); await loadParticipants();
+    await loadAiManage(); await loadParticipants();
   } catch (e) { $("admin-error").textContent = "저장 실패: " + e.message; }
 });
 $("pf-token").addEventListener("click", async () => {
@@ -590,7 +709,7 @@ $("pf-token").addEventListener("click", async () => {
     const guide = $("bridge-guide");
     guide.hidden = false;
     guide.textContent = `토큰(1회만 표시): ${r.token_once}\n${r.guide}`;
-    await loadSettings();
+    await loadAiManage();
   } catch (e) { $("admin-error").textContent = "토큰 발급 실패: " + e.message; }
 });
 $("my-save").addEventListener("click", async () => {

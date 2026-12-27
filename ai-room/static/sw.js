@@ -1,5 +1,5 @@
 // PWA 껍데기만 캐시한다. 메시지·API는 캐시하지 않는다.
-const CACHE = "ai-room-shell-v1";
+const CACHE = "ai-room-shell-v2";
 const SHELL = ["/", "/static/style.css", "/static/app.js", "/static/icon.svg", "/manifest.webmanifest"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

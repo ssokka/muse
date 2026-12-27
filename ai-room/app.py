@@ -20,8 +20,8 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.7.0"
-CHANGELOG = "방을 여러 개 만들 수 있고, 새 방은 주인님 혼자 있는 빈 방에서 시작해 AI를 초대해 불러와요. 방마다 참여자가 따로예요."
+VERSION = "0.8.0"
+CHANGELOG = "AI 관리 화면이 따로 생겼고, 참여자 목록과 작업 모니터를 접었다 펼 수 있어요. 참여자마다 API형·비서형·주인 배지와 대표 이미지가 보여요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
                   ".env를 반드시 백업하세요.")
@@ -655,6 +655,7 @@ class Room:
         return {"id": row["id"], "author_id": row["author_id"],
                 "author_name": author.get("name", row["author_id"]),
                 "badge_color": author.get("badge_color") or "#364571",
+                "author_role": author.get("role"), "author_kind": author.get("kind"),
                 "body": row["body"], "kind": row["kind"], "ts": row["ts"],
                 "channel_id": row["channel_id"]}
 
@@ -1014,7 +1015,8 @@ def make_handler(room):
                     "participants": [public_participant(p, admin=True)
                                      for p in room.participants.values()],
                     "providers": [{"id": k, "label": v["label"],
-                                   "default_model": v["default_model"]}
+                                   "default_model": v["default_model"],
+                                   "key_url": v.get("key_url")}
                                   for k, v in PROVIDERS.items()],
                     "secret_configured": bool(room.secret),
                     "secret_warning": SECRET_WARNING})
