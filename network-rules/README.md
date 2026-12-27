@@ -1,6 +1,6 @@
 # 뮤즈 네트워크 규칙
 
-버전: 3.33  
+버전: 3.34  
 날짜: 2026-12-27  
 원본: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/README.md  
 실수 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/mistakes.md  
@@ -86,6 +86,7 @@
 5. 수정본은 새 버전과 새 해시로 다시 검증한다. 세 번 실패하면 중단하고 팀장뮤즈가 담당이나 방법을 다시 정한다.
 6. 통과하면 검증자는 결과, 해시, 최종 파일을 팀장뮤즈에게 보낸다.
 
+- 검증자 맥락 분리: 검증자는 작성자의 대화·계획·자기 평가를 받지 않고, 지시·기준 파일·결과물·시험 결과만으로 판정한다. 작성자 설명은 판정 근거로 쓰지 않는다.
 - 검증된 파일 전달과 실제 설치·배포는 다르다. 설치·배포는 7조를 따른다.
 
 ## 7. 승인 경계
