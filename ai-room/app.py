@@ -14,7 +14,7 @@ from safety_limits import Safety, load_config
 from gateway import GeminiClient, GeminiError, parse_mentions
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 
 
