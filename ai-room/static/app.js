@@ -171,6 +171,7 @@ async function enter() {
   const ownerOnly = me.role !== "owner";
   $("stop-btn").hidden = ownerOnly;
   $("stop-btn-panel").hidden = ownerOnly;
+  $("invite-btn").hidden = ownerOnly;
   // 로그인 화면 완전 분리: 인증 뒤에만 방 화면으로 전환
   document.body.dataset.screen = "room";
   $("login").hidden = true;
@@ -203,7 +204,7 @@ function renderMention() {
     const avatar = document.createElement("span");
     avatar.className = "avatar"; avatar.textContent = (p.name || "?").slice(0, 1);
     const label = document.createElement("span"); label.textContent = "@" + (p.mention_name || p.name);
-    const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = "AI";
+    const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = p.id === "__all__" ? "모두" : "AI";
     btn.append(avatar, label, badge);
     btn.addEventListener("mousedown", (e) => { e.preventDefault(); pickMention(p); });
     box.appendChild(btn);
@@ -229,6 +230,11 @@ $("send-input").addEventListener("input", () => {
   mentionItems = participants.filter((p) => p.role === "ai" && p.active &&
     (p.name.toLowerCase().includes(q) ||
      (p.mention_name || "").toLowerCase().includes(q) || p.id.toLowerCase().includes(q)));
+  // @전체는 자동완성 맨 위, 고르면 활성 AI 모두 호출(서버 parse_mentions)
+  if ("전체".includes(q) || q === "") {
+    mentionItems.unshift({id: "__all__", name: "전체", mention_name: "전체",
+                          role: "ai", active: true, badge_color: "#1e56cb"});
+  }
   mentionIndex = 0;
   renderMention();
 });
@@ -263,6 +269,22 @@ $("settings-btn").addEventListener("click", async () => {
   $("settings-dialog").showModal();
 });
 $("settings-close").addEventListener("click", () => $("settings-dialog").close());
+$("participants-cancel").addEventListener("click", () => $("participants-dialog").close());
+// 모든 모달: ESC(기본 dialog 동작)와 바깥(배경) 클릭으로 닫기
+for (const dlg of document.querySelectorAll("dialog")) {
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+}
+// 참여자 전용 모달 열기 / 초대 버튼은 새 초대 상태로 열기
+$("participants-btn").addEventListener("click", async () => {
+  await loadSettings().catch(() => {});
+  $("participants-dialog").showModal();
+});
+$("invite-btn").addEventListener("click", async () => {
+  await loadSettings().catch(() => {});
+  fillForm(null);
+  $("participants-dialog").showModal();
+  $("pf-id").focus();
+});
 
 // 비상 정지: 상단·작업 모니터 패널 버튼 모두 확인 창 '정지 실행'을 눌러야 중단
 async function toggleStop() {
@@ -286,12 +308,16 @@ $("stop-confirm").addEventListener("click", async () => {
 let adminParticipants = [], editingId = null;
 function pfKindRows() {
   const apiKind = $("pf-kind").value === "api";
+  $("tab-api").setAttribute("aria-selected", apiKind ? "true" : "false");
+  $("tab-bridge").setAttribute("aria-selected", apiKind ? "false" : "true");
   $("pf-provider-row").hidden = !apiKind;
   $("pf-model-row").hidden = !apiKind;
   $("pf-key-row").hidden = !apiKind;
   $("pf-token").hidden = apiKind || !editingId;
 }
 $("pf-kind").addEventListener("change", pfKindRows);
+$("tab-api").addEventListener("click", () => { $("pf-kind").value = "api"; pfKindRows(); });
+$("tab-bridge").addEventListener("click", () => { $("pf-kind").value = "bridge"; pfKindRows(); });
 function fillForm(p) {
   editingId = p ? p.id : null;
   $("pf-id").value = p ? p.id : "";

@@ -39,9 +39,11 @@ def parse_mentions(body, participants):
     비활성 참여자는 부르지 않는다.
     """
     body = body or ""
-    found = []
     ai = [p for p in participants.values()
           if p.get("role") == "ai" and p.get("active", True)]
+    if "@전체" in body:  # 활성 AI 모두 호출
+        return [p["id"] for p in ai]
+    found = []
     def tokens(p):
         return ["@" + t for t in (p.get("mention_name"), p.get("name"), p["id"]) if t]
     for p in sorted(ai, key=lambda x: -max(len(t) for t in tokens(x))):

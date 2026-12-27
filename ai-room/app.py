@@ -1,6 +1,6 @@
 """ai-room: SQLite + 개인별 비밀번호 로그인 + PWA 화면.
 
-0.4.0 1단계: 참여자를 DB participants 테이블로 이전(id, 표시명, @호출명,
+0.4.1 UX 분리(참여자 모달·초대 탭·설정 전용·@전체). 0.4.0 1단계: 참여자를 DB participants 테이블로 이전(id, 표시명, @호출명,
 배지색, kind=api/bridge, provider, model, 역할 프롬프트, 활성).
 API 키는 DB에 Fernet 암호화 저장(마스터키 .env AI_ROOM_SECRET, 분실·변경 시
 복호화 불가하므로 .env 백업 필수), 화면 재노출·Git 금지, 시험 호출 후 저장.
@@ -20,7 +20,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
                   ".env를 반드시 백업하세요.")
@@ -257,6 +257,8 @@ class Room:
         p["mention_name"] = p.get("mention_name") or p["name"]
         if re.search(r"[\s@]", p["mention_name"]):
             raise ValueError("bad_mention_name")
+        if p["mention_name"] == "전체":  # @전체는 활성 AI 모두 호출 예약어
+            raise ValueError("mention_name_reserved")
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", p.get("badge_color") or "#364571"):
             raise ValueError("bad_badge_color")
         if p.get("role") != "owner":
