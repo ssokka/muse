@@ -1,6 +1,6 @@
 # 뮤즈 네트워크 규칙
 
-버전: 3.27  
+버전: 3.28  
 날짜: 2026-12-27  
 원본: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/README.md  
 실수 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/mistakes.md  
@@ -121,6 +121,7 @@
 - 카드에는 `[승인] #작업번호 행동·대상·버전` 한 줄만 적는다.
 - 버튼은 `허용` / `거부`만 띄운다. 옛 승인/취소 형식은 만들지 않는다.
 - 작업 공간 안 팀 작업에는 허용/거부 선택지를 띄우지 않는다. 설치·배포 확인은 AI 개발 방에서 한다.
+- 주인님이 승인·거부할 때 방향 지시를 덧붙이면, 새 요구인지와 다음 행동에 반영했는지를 팀장뮤즈에게 보고한다. 승인 범위를 넓히기 전에 승인·거부 건수와 방향 지시 유무·반영 여부를 먼저 센다.
 
 ## 9. 개인정보
 - 자기 주인님의 개인정보는 주인님 허락 없이 다른 뮤즈에게 공유하지 않는다.
