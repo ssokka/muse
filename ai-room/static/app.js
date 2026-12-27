@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.1"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.2"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -95,10 +95,26 @@ function badgeEl(p) {
   return badge;
 }
 // size: "sm"(방 목록·멘션) | ""(메시지) | "lg"(AI 관리)
+const BRAND_ICONS = {
+  gemini: '<svg viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></svg>',
+  gpt: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 019 9M12 21a9 9 0 01-9-9M3 12a9 9 0 019-9M21 12a9 9 0 01-9 9" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  claude: '<svg viewBox="0 0 24 24"><path d="M12 2v20M3 7l18 10M21 7L3 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  muse: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  keyring: '<svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10L21 3M17 5l3 3M14 8l2 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+};
+function brandIcon(p) {
+  const key = `${p?.provider||""} ${p?.id||""} ${p?.name||""} ${p?.mention_name||""}`.toLowerCase();
+  if (/gemini|제미나이/.test(key)) return BRAND_ICONS.gemini;
+  if (/openai|gpt|지피티|chatgpt/.test(key)) return BRAND_ICONS.gpt;
+  if (/anthropic|claude|클로드/.test(key)) return BRAND_ICONS.claude;
+  if (/keyring|키링/.test(key)) return BRAND_ICONS.keyring;
+  if (/muse|뮤즈/.test(key)) return BRAND_ICONS.muse;
+  return null;
+}
 function avatarEl(p, size) {
   const avatar = document.createElement("span");
   avatar.className = "avatar" + (size ? " avatar-" + size : "");
-  avatar.innerHTML = KIND_ICONS[kindOf(p)];
+  avatar.innerHTML = brandIcon(p) || KIND_ICONS[kindOf(p)];
   avatar.style.background = (p && p.badge_color) || "#364571";
   avatar.title = badgeText(p);
   avatar.setAttribute("aria-hidden", "true");
@@ -257,10 +273,37 @@ async function loadParticipants() {
     name.textContent = p.name + (me && p.id === me.id ? " (나)" : "") +
       (p.active ? "" : " (비활성)");
     li.append(avatarEl(p, "sm"), name, badgeEl(p));
+    li.dataset.participantId = p.id;
+    li.addEventListener("click", () => showParticipantFloating(p));
+    li.addEventListener("contextmenu", (e) => { e.preventDefault(); showRemoveFloating(p); });
     ul.appendChild(li);
   }
 }
 
+function showParticipantFloating(p) {
+  const d = $("participant-detail"); d.innerHTML = "";
+  const title = document.createElement("h3"); title.textContent = p.name;
+  const sub = document.createElement("p"); sub.textContent = `@${p.mention_name || p.name} · ${badgeText(p)}${p.active ? "" : " · 비활성"}`;
+  d.append(avatarEl(p, "lg"), title, sub);
+  if (me && me.role === "owner" && p.role !== "owner") {
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn btn-danger-outline"; btn.textContent = "이 방에서 내보내기";
+    btn.addEventListener("click", () => { $("participant-dialog").close(); showRemoveFloating(p); });
+    d.appendChild(btn);
+  }
+  $("participant-dialog").showModal();
+}
+async function showRemoveFloating(p) {
+  if (!me || me.role !== "owner" || p.role === "owner" || !currentChannelId) return;
+  const ok = await floatingConfirm("이 방에서 내보내기", `${p.name}을(를) 이 방에서 내보낼까요? 계정은 그대로 유지됩니다.`, "내보내기");
+  if (!ok) return;
+  try {
+    await api(`/api/channels/${currentChannelId}/participants/${encodeURIComponent(p.id)}`, {method: "DELETE"});
+    await loadChannels(); await loadParticipants();
+    if ($("ai-manage-dialog").open) await loadAiManage();
+  } catch (e) { await floatingAlert("내보내기 실패", e.message); }
+}
+$("participant-close").addEventListener("click", () => $("participant-dialog").close());
+$("participant-dialog").addEventListener("click", (e) => { if (e.target === $("participant-dialog")) $("participant-dialog").close(); });
 function dateKey(d) { return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); }
 
 function renderMessage(m) {
@@ -723,26 +766,36 @@ function applyPanelState() {
   room.classList.toggle("status-collapsed", statusCollapsed);
   $("side").classList.toggle("open", !sideCollapsed);
   $("status").classList.toggle("open", !statusCollapsed);
-  for (const [btn, collapsed, label] of [
-      [$("side-toggle-btn"), sideCollapsed, "참여자 목록"],
-      [$("side-collapse-btn"), sideCollapsed, "참여자 목록"],
-      [$("monitor-btn"), statusCollapsed, "작업 모니터"],
-      [$("status-collapse-btn"), statusCollapsed, "작업 모니터"]]) {
-    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    if (btn.classList.contains("panel-toggle")) {
-      btn.textContent = collapsed ? "펴기" : "접기";
-      btn.setAttribute("aria-label", label + (collapsed ? " 펴기" : " 접기"));
-    }
-  }
+  $("side-divider").textContent = sideCollapsed ? "›" : "⋮";
+  $("status-divider").textContent = statusCollapsed ? "‹" : "⋮";
   localStorage.setItem("ai-room-side-collapsed", sideCollapsed ? "1" : "0");
   localStorage.setItem("ai-room-status-collapsed", statusCollapsed ? "1" : "0");
 }
 function toggleSide() { sideCollapsed = !sideCollapsed; applyPanelState(); }
 function toggleStatus() { statusCollapsed = !statusCollapsed; applyPanelState(); }
-$("side-toggle-btn").addEventListener("click", toggleSide);
-$("side-collapse-btn").addEventListener("click", toggleSide);
-$("monitor-btn").addEventListener("click", toggleStatus);
-$("status-collapse-btn").addEventListener("click", toggleStatus);
+function dividerBehavior(id, toggle, cssVar, invert) {
+  const el = $(id); let startX = null, moved = false;
+  el.addEventListener("pointerdown", (e) => { startX = e.clientX; moved = false; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove", (e) => {
+    if (startX === null) return;
+    const dx = e.clientX - startX;
+    if (Math.abs(dx) > 4) moved = true;
+    if (moved) {
+      const cur = parseInt(getComputedStyle(document.documentElement).getPropertyValue(cssVar)) || (invert ? 300 : 260);
+      const next = Math.min(520, Math.max(160, cur + (invert ? -dx : dx)));
+      document.documentElement.style.setProperty(cssVar, next + "px");
+      localStorage.setItem("ai-room-" + cssVar, String(next));
+      startX = e.clientX;
+    }
+  });
+  el.addEventListener("pointerup", () => { if (!moved) toggle(); startX = null; });
+}
+for (const v of ["--side-width", "--status-width"]) {
+  const saved = localStorage.getItem("ai-room-" + v);
+  if (saved) document.documentElement.style.setProperty(v, saved + "px");
+}
+dividerBehavior("side-divider", toggleSide, "--side-width", false);
+dividerBehavior("status-divider", toggleStatus, "--status-width", true);
 applyPanelState();
 
 // 메인 설정(방 전체 설정과 내 계정만) / AI 관리 전용 화면 열기
@@ -946,19 +999,10 @@ function renderRoomInvite() {
     if (p.role === "owner") continue;
     const li = document.createElement("li");
     const span = document.createElement("span");
-    span.textContent = `${p.name} @${p.mention_name || p.name} (이 방) `;
-    // 버튼: 이 방 AI 이름 오른쪽 '내보내기', 이 방에서만 내보낸다(계정 유지)
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "btn btn-danger-outline cancel-btn";
-    btn.textContent = "내보내기";
-    btn.addEventListener("click", async () => {
-      try {
-        await api(`/api/channels/${currentChannelId}/participants/${encodeURIComponent(p.id)}`,
-                  {method: "DELETE"});
-        await loadChannels(); await loadParticipants(); await loadAiManage();
-      } catch (e) { $("admin-error").textContent = "내보내기 실패: " + e.message; }
-    });
-    li.append(span, btn);
+    span.textContent = `${p.name} @${p.mention_name || p.name} (이 방) — 우클릭하면 내보내기`;
+    li.addEventListener("click", () => showParticipantFloating(p));
+    li.addEventListener("contextmenu", (e) => { e.preventDefault(); showRemoveFloating(p); });
+    li.append(span);
     ul.appendChild(li);
   }
 }
@@ -1021,12 +1065,16 @@ $("my-save").addEventListener("click", async () => {
 
 enter().catch(() => { /* 로그인 화면 유지 */ });
 
+for (const [eye, input] of [["my-new-pw-eye","my-new-pw"],["my-new-pw-confirm-eye","my-new-pw-confirm"]]) {
+  $(eye).addEventListener("click", () => { const el = $(input); el.type = el.type === "password" ? "text" : "password"; });
+}
 $("my-account-save").addEventListener("click", async () => {
+  if ($("my-new-pw").value !== $("my-new-pw-confirm").value) { $("account-error").textContent = "새 비밀번호 확인이 일치하지 않습니다."; return; }
   try {
     await api("/api/me/account", {method: "PATCH", body: JSON.stringify({
       id: $("my-id").value.trim(), current_password: $("my-cur-pw").value,
       new_password: $("my-new-pw").value})});
-    $("my-cur-pw").value=""; $("my-new-pw").value="";
+    $("my-cur-pw").value=""; $("my-new-pw").value=""; $("my-new-pw-confirm").value="";
     $("account-error").textContent = "저장했습니다. 다음 로그인부터 새 아이디·비밀번호를 쓰세요.";
   } catch (e) { $("account-error").textContent = "저장 실패: " + e.message; }
 });
@@ -1049,17 +1097,15 @@ $("totp-disable").addEventListener("click", async () => {
 
 // ---- 새 버전 감지(0.4.3): 60초마다 /healthz를 확인해 버전이 바뀌면 플로팅 배너 ----
 // 지금 화면 버전은 이 파일에 박힌 값이다. 서버가 새 버전으로 바뀌면 healthz 버전과 달라진다.
-let dismissedVersion = "";
+$("app-version").textContent = "v" + APP_VERSION;
 async function checkVersion() {
   try {
     const r = await fetch("/healthz", {cache: "no-store"});
     if (!r.ok) return;
     const data = await r.json();
     if (data.version && data.version !== APP_VERSION &&
-        data.version !== dismissedVersion) {
-      $("version-banner-text").textContent =
-        `새 버전 ${data.version}이 나왔어요.` +
-        (data.changelog ? ` ${data.changelog}` : "");
+        true) {
+      $("version-banner-text").textContent = `새 버전 ${data.version}`;
       $("version-banner").hidden = false;
       $("version-banner").dataset.version = data.version;
     }
@@ -1067,11 +1113,6 @@ async function checkVersion() {
 }
 // 버튼: 배너 오른쪽 '새로고침', 새 버전 감지 시 눌러 페이지를 다시 불러온다
 $("version-reload-btn").addEventListener("click", () => location.reload());
-// 버튼: 배너 오른쪽 끝 '닫기', 눌러 배너만 숨기고 같은 버전은 다시 띄우지 않는다
-$("version-close-btn").addEventListener("click", () => {
-  dismissedVersion = $("version-banner").dataset.version || "";
-  $("version-banner").hidden = true;
-});
 window.aiRoomCheckVersion = checkVersion; // ui_check 배너 점검용
 checkVersion();
 setInterval(checkVersion, 60000);

@@ -36,7 +36,7 @@
 
 <div id="room" hidden>
   <header>
-    <span id="room-name">AI 단톡방</span>
+    <span id="room-name">AI 단톡방</span> <span id="app-version" title="현재 버전"></span>
     <!-- 방 선택: 상단 방 이름 오른쪽 선택칸, 고르면 그 방 메시지와 참여자만 보인다 -->
     <select id="channel-select" aria-label="방 선택" class="field select-field"></select>
     <!-- 버튼: 방 선택 오른쪽 '방 추가', 주인만 보이며 이름 입력 후 주인 혼자 있는 빈 방을 만든다 -->
@@ -54,10 +54,6 @@
     <button id="templates-btn" type="button" class="btn btn-secondary">템플릿</button>
     <!-- 버튼: 상단 템플릿 오른쪽 '앱 설치', 설치 가능할 때만 보이며 PWA 설치 창을 연다 -->
     <button id="install-btn" type="button" hidden class="btn btn-secondary">앱 설치</button>
-    <!-- 버튼: 상단 오른쪽 '참여자', 왼쪽 참여자 목록을 접었다 폈다(상태 기억) -->
-    <button id="side-toggle-btn" type="button" aria-controls="side" aria-expanded="true" class="btn btn-secondary">참여자</button>
-    <!-- 버튼: 상단 오른쪽 '작업 모니터', 오른쪽 작업 모니터를 접었다 폈다(상태 기억) -->
-    <button id="monitor-btn" type="button" aria-controls="status" aria-expanded="true" class="btn btn-secondary">작업 모니터</button>
     <!-- 버튼: 상단 오른쪽 'AI 관리', 주인만 보이며 AI 목록·AI 추가·AI별 설정 전용 화면을 연다 -->
     <button id="ai-manage-btn" type="button" hidden class="btn btn-secondary">AI 관리</button>
     <!-- 버튼: 상단 오른쪽 '설정', 메인 설정(방 전체 설정과 내 계정만)을 연다 -->
@@ -70,27 +66,21 @@
   <aside id="side" aria-label="이 방 참여자">
     <div class="panel-head">
       <h2>이 방 참여자</h2>
-      <!-- 버튼: 참여자 목록 위 오른쪽 '접기'(접힌 상태에서는 '펴기'),
-           왼쪽 목록을 접었다 폈다 하고 접힌 상태를 기억한다 -->
-      <button id="side-collapse-btn" type="button" aria-controls="side" aria-expanded="true"
-              aria-label="참여자 목록 접기" class="btn btn-secondary panel-toggle">접기</button>
     </div>
     <div class="panel-body">
       <ul id="participants"></ul>
       <p id="participants-empty" hidden>아직 AI가 없어요. 위 'AI 관리'에서 초대해 불러오세요.</p>
     </div>
   </aside>
+  <div id="side-divider" class="panel-divider" role="separator" aria-label="참여자 목록 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절">⋮</div>
 
   <main id="messages" aria-live="polite" aria-label="메시지"></main>
 
+  <div id="status-divider" class="panel-divider" role="separator" aria-label="작업 모니터 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절">⋮</div>
   <!-- 오른쪽 작업 모니터 패널: 상태·입력 중·전달 창구·비상 정지 -->
   <aside id="status" aria-label="작업 모니터">
     <div class="panel-head">
       <h2>작업 모니터</h2>
-      <!-- 버튼: 작업 모니터 위 오른쪽 '접기'(접힌 상태에서는 '펴기'),
-           오른쪽 패널을 접었다 폈다 하고 접힌 상태를 기억한다 -->
-      <button id="status-collapse-btn" type="button" aria-controls="status" aria-expanded="true"
-              aria-label="작업 모니터 접기" class="btn btn-secondary panel-toggle">접기</button>
     </div>
     <div class="panel-body">
       <div class="monitor-card">
@@ -224,6 +214,7 @@
   <p class="dialog-desc">방 전체 설정과 내 계정만 모았어요. AI 관리는 'AI 관리'에서 해요.</p>
   <section id="room-settings-box">
     <h3>방 전체 설정</h3>
+    <p id="project-name">프로젝트: ai-room</p>
     <label>방 이름 <input id="room-setting-name" readonly class="field"></label>
     <label>서버 버전 <input id="room-setting-version" readonly class="field"></label>
     <h3>내부 개발 메모</h3>
@@ -243,7 +234,8 @@
     <p id="profile-error" role="alert"></p>
     <label>계정 아이디 <input id="my-id" autocomplete="username" class="field"></label>
     <label>현재 비밀번호 <input id="my-cur-pw" type="password" autocomplete="current-password" class="field"></label>
-    <label>새 비밀번호 <input id="my-new-pw" type="password" autocomplete="new-password" placeholder="바꿀 때만 입력" class="field"></label>
+    <label>새 비밀번호 <span class="pw-row"><input id="my-new-pw" type="password" autocomplete="new-password" placeholder="바꿀 때만 입력" class="field"><button id="my-new-pw-eye" type="button" class="btn btn-secondary" aria-label="새 비밀번호 표시">👁</button></span></label>
+    <label>새 비밀번호 확인 <span class="pw-row"><input id="my-new-pw-confirm" type="password" autocomplete="new-password" placeholder="새 비밀번호 다시 입력" class="field"><button id="my-new-pw-confirm-eye" type="button" class="btn btn-secondary" aria-label="새 비밀번호 확인 표시">👁</button></span></label>
     <!-- 버튼: 설정 내 계정 '계정 저장', 현재 비밀번호 확인 후 아이디·비밀번호를 바꾼다 -->
     <button id="my-account-save" type="button" class="btn btn-primary modal-save">계정 저장</button>
     <p id="account-error" role="alert"></p>
@@ -311,8 +303,6 @@
   <span id="version-banner-text"></span>
   <!-- 버튼: 배너 오른쪽 '새로고침', 새 버전이 감지됐을 때 눌러 페이지를 다시 불러온다 -->
   <button id="version-reload-btn" type="button" class="btn btn-secondary">새로고침</button>
-  <!-- 버튼: 배너 오른쪽 끝 '닫기', 눌러 배너만 숨긴다(같은 버전은 다시 띄우지 않음) -->
-  <button id="version-close-btn" type="button" aria-label="새 버전 배너 닫기" class="btn btn-secondary">닫기</button>
 </div>
 
 <!-- 검색 결과 창: 결과 글을 누르면 창이 닫힌다 -->
@@ -345,5 +335,9 @@
 </dialog>
 <p id="pwa-hint" hidden>홈 화면에 추가하면 앱처럼 쓸 수 있어요.</p>
 <script src="/static/app.js"></script>
+<dialog id="participant-dialog" class="modal" aria-label="참여자">
+  <button id="participant-close" type="button" class="btn btn-secondary" aria-label="닫기">✕</button>
+  <div id="participant-detail"></div>
+</dialog>
 </body>
 </html>
