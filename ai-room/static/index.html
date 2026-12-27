@@ -36,6 +36,9 @@
          확인 창에서 승인하면 방과 그 방 메시지를 함께 삭제한다 -->
     <button id="channel-delete-btn" type="button" hidden class="btn btn-danger">방 삭제</button>
     <span id="conn"><span class="conn-dot" aria-hidden="true"></span>연결 확인 중</span>
+    <!-- 검색: 상단 연결 상태 오른쪽 입력칸+'검색' 버튼, 이 방 메시지를 FTS5로 찾는다 -->
+    <input id="search-input" placeholder="메시지 검색" aria-label="메시지 검색" class="field">
+    <button id="search-btn" type="button" class="btn btn-secondary">검색</button>
     <!-- 버튼: 상단 오른쪽 '참여자', 왼쪽 참여자 목록을 접었다 폈다(상태 기억) -->
     <button id="side-toggle-btn" type="button" aria-controls="side" aria-expanded="true" class="btn btn-secondary">참여자</button>
     <!-- 버튼: 상단 오른쪽 '작업 모니터', 오른쪽 작업 모니터를 접었다 폈다(상태 기억) -->
@@ -96,6 +99,16 @@
   <!-- 하단 고정 입력창 + @멘션 자동완성 -->
   <form id="send-form">
     <div id="mention-box" hidden role="listbox" aria-label="@멘션 자동완성"></div>
+    <div id="reply-bar" hidden>
+      <span id="reply-bar-text"></span>
+      <!-- 버튼: 답장·수정 표시 오른쪽 '취소', 답장/수정 상태를 풀고 일반 입력으로 돌아간다 -->
+      <button id="reply-cancel-btn" type="button" class="btn btn-secondary">취소</button>
+    </div>
+    <div id="attach-chips" hidden></div>
+    <!-- 버튼: 하단 입력창 왼쪽 '파일 첨부', 파일을 골라 개당 10MB까지 첨부한다(드래그도 가능) -->
+    <button id="attach-btn" type="button" class="btn btn-secondary">파일 첨부</button>
+    <input id="attach-input" type="file" multiple hidden class="field"
+           accept=".png,.jpg,.jpeg,.gif,.webp,.txt,.md,.csv,.json,.log,.pdf,.zip,.docx,.xlsx,.pptx,.mp3,.wav,.mp4">
     <input id="send-input" placeholder="@멘션으로 AI를 불러 보세요" autocomplete="off"
            aria-label="메시지 입력" class="field">
     <!-- 버튼: 하단 입력창 오른쪽 '보내기', 입력 내용이 있을 때 눌러 전송 -->
@@ -255,6 +268,15 @@
   <!-- 버튼: 배너 오른쪽 끝 '닫기', 눌러 배너만 숨긴다(같은 버전은 다시 띄우지 않음) -->
   <button id="version-close-btn" type="button" aria-label="새 버전 배너 닫기" class="btn btn-secondary">닫기</button>
 </div>
+
+<!-- 검색 결과 창: 결과 글을 누르면 창이 닫힌다 -->
+<dialog id="search-dialog" class="modal" aria-label="검색 결과">
+  <h2>검색 결과</h2>
+  <ul id="search-results"></ul>
+  <p id="search-empty" hidden>찾은 메시지가 없어요.</p>
+  <!-- 버튼: 검색 결과 창 아래 '닫기', 창만 닫는다 -->
+  <button id="search-close" type="button" class="btn btn-secondary modal-cancel">닫기</button>
+</dialog>
 
 <p id="pwa-hint" hidden>홈 화면에 추가하면 앱처럼 쓸 수 있어요.</p>
 <script src="/static/app.js"></script>

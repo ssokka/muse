@@ -13,18 +13,35 @@ import argparse, base64, struct, hashlib, hmac, json, os, re, secrets, shutil, s
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs, unquote
+from urllib.parse import urlparse, parse_qs, unquote, quote
 
 from safety_limits import Safety, load_config
 from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.8.0"
-CHANGELOG = "AI 관리 화면이 따로 생겼고, 참여자 목록과 작업 모니터를 접었다 펼 수 있어요. 참여자마다 API형·비서형·주인 배지와 대표 이미지가 보여요."
+VERSION = "0.9.1"
+CHANGELOG = "메시지를 고치거나 지우면 답장 인용도 함께 바뀌고, 검색은 참여한 방만 찾아요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
                   ".env를 반드시 백업하세요.")
+# 0.9.0 파일 첨부: 개당 10MB, 허용 형식만, 실행 파일 차단
+MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+ATTACHMENT_MIME = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".gif": "image/gif", ".webp": "image/webp", ".txt": "text/plain",
+    ".md": "text/markdown", ".csv": "text/csv", ".json": "application/json",
+    ".log": "text/plain", ".pdf": "application/pdf", ".zip": "application/zip",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4",
+}
+EXECUTABLE_EXTS = {".exe", ".dll", ".com", ".bat", ".cmd", ".sh", ".bash", ".zsh",
+                   ".ps1", ".vbs", ".js", ".mjs", ".jar", ".msi", ".dmg", ".pkg",
+                   ".deb", ".rpm", ".appimage", ".scr", ".hta", ".cpl", ".inf",
+                   ".reg", ".wsf", ".jse", ".vbe", ".gadget", ".msp", ".psm1",
+                   ".html", ".htm", ".svg", ".php", ".py", ".pl", ".rb", ".elf", ".so", ".bin"}
 
 
 def hash_password(password, salt=None):
@@ -81,6 +98,7 @@ class Room:
         self._lock = threading.Lock()
         self.started_at = time.time()
         self.migration_backup = None
+        self.uploads_dir = Path(db_path).parent / "uploads"
         self.reload_config()
         self.safety = Safety(self.limits)
         self._init_db()
@@ -124,7 +142,13 @@ class Room:
         if not tables:
             return
         if "participants" in tables and "channel_participants" in tables:
-            return
+            try:
+                with sqlite3.connect(f"file:{p}?mode=ro", uri=True) as c:
+                    mcols = {r[1] for r in c.execute("PRAGMA table_info(messages)")}
+                if "reply_to_id" in mcols and "attachments" in tables:
+                    return
+            except sqlite3.Error:
+                return
         stamp = time.strftime("%Y%m%d%H%M%S")
         dest = p.with_name(f"{p.name}.bak-{stamp}")
         n = 1
@@ -193,6 +217,43 @@ class Room:
             mcols=[r[1] for r in c.execute("PRAGMA table_info(messages)")]
             if "channel_id" not in mcols:
                 c.execute("ALTER TABLE messages ADD COLUMN channel_id INTEGER")
+            # 0.9.0 답장·수정·삭제
+            for col, ddl in (("reply_to_id", "INTEGER"), ("edited_at", "REAL"),
+                             ("deleted_at", "REAL"), ("updated_at", "REAL")):
+                if col not in mcols:
+                    c.execute(f"ALTER TABLE messages ADD COLUMN {col} {ddl}")
+            c.execute("UPDATE messages SET updated_at=ts WHERE updated_at IS NULL")
+            c.execute("""CREATE TABLE IF NOT EXISTS attachments(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              message_id INTEGER, uploader_id TEXT NOT NULL,
+              filename TEXT NOT NULL, stored_name TEXT NOT NULL,
+              size INTEGER NOT NULL, mime TEXT NOT NULL, created REAL NOT NULL)""")
+            # 0.9.0 FTS5 검색(한국어 부분 검색용 trigram, 없으면 unicode61)
+            has_fts = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                "AND name='messages_fts'").fetchone()
+            if not has_fts:
+                try:
+                    c.execute("CREATE VIRTUAL TABLE messages_fts USING fts5("
+                              "body, content='messages', content_rowid='id', "
+                              "tokenize='trigram')")
+                except sqlite3.Error:
+                    c.execute("CREATE VIRTUAL TABLE messages_fts USING fts5("
+                              "body, content='messages', content_rowid='id')")
+                c.execute("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')")
+            c.executescript("""
+            CREATE TRIGGER IF NOT EXISTS messages_fts_ai AFTER INSERT ON messages BEGIN
+              INSERT INTO messages_fts(rowid, body) VALUES (new.id, new.body);
+            END;
+            CREATE TRIGGER IF NOT EXISTS messages_fts_ad AFTER DELETE ON messages BEGIN
+              INSERT INTO messages_fts(messages_fts, rowid, body)
+                VALUES('delete', old.id, old.body);
+            END;
+            CREATE TRIGGER IF NOT EXISTS messages_fts_au AFTER UPDATE OF body ON messages BEGIN
+              INSERT INTO messages_fts(messages_fts, rowid, body)
+                VALUES('delete', old.id, old.body);
+              INSERT INTO messages_fts(rowid, body) VALUES (new.id, new.body);
+            END;
+            """)
             # 기본 채널 보장: 없으면 만들고, 채널 없는 기존 메시지는 기본 채널로 옮긴다(무손실)
             row=c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
             if row is None:
@@ -446,6 +507,7 @@ class Room:
             c.execute("UPDATE channel_participants SET participant_id=? WHERE participant_id=?",(new_id,user["id"]))
             c.execute("UPDATE bridge_tasks SET participant_id=? WHERE participant_id=?",(new_id,user["id"]))
             c.execute("UPDATE usage_events SET participant_id=? WHERE participant_id=?",(new_id,user["id"]))
+            c.execute("UPDATE attachments SET uploader_id=? WHERE uploader_id=?",(new_id,user["id"]))
         self._refresh_participants()
         return public_participant(self.participants[new_id], admin=True)
 
@@ -602,18 +664,27 @@ class Room:
                 raise ValueError("unknown_channel")
             if row["is_default"]:
                 raise ValueError("default_channel_undeletable")
+            att_rows = c.execute(
+                "SELECT stored_name FROM attachments WHERE message_id IN "
+                "(SELECT id FROM messages WHERE channel_id=?)", (channel_id,)).fetchall()
+            c.execute("DELETE FROM attachments WHERE message_id IN "
+                      "(SELECT id FROM messages WHERE channel_id=?)", (channel_id,))
             c.execute("DELETE FROM bridge_tasks WHERE message_id IN "
                       "(SELECT id FROM messages WHERE channel_id=?)", (channel_id,))
             cur=c.execute("DELETE FROM messages WHERE channel_id=?", (channel_id,))
             deleted=cur.rowcount
             c.execute("DELETE FROM channel_participants WHERE channel_id=?", (channel_id,))
             c.execute("DELETE FROM channels WHERE id=?", (channel_id,))
+        for (stored,) in att_rows:
+            (self.uploads_dir / stored).unlink(missing_ok=True)
         return {"id":channel_id,"name":row["name"],"deleted_messages":deleted}
 
     # ---- 메시지 ----
-    def post_message(self, user, body, tokens=0, channel_id=None):
+    def post_message(self, user, body, tokens=0, channel_id=None,
+                     reply_to_id=None, attachment_ids=None):
         body = (body or "").strip()
-        if not body:
+        attachment_ids = [int(a) for a in (attachment_ids or [])][:10]
+        if not body and not attachment_ids:
             return None, "empty"
         if len(body) > 4000:
             return None, "too_long"
@@ -640,9 +711,24 @@ class Room:
                              "WHERE channel_id=? AND participant_id=?",
                              (channel_id, user["id"])).fetchone():
                 return None, "not_channel_member"
-            cur = c.execute("INSERT INTO messages(author_id,body,kind,ts,channel_id) VALUES(?,?,?,?,?)",
-                            (user["id"], body, "chat", time.time(), channel_id))
+            if reply_to_id is not None:
+                parent = c.execute("SELECT channel_id FROM messages WHERE id=?",
+                                   (reply_to_id,)).fetchone()
+                if not parent or parent[0] != channel_id:
+                    return None, "bad_reply_target"
+            now = time.time()
+            cur = c.execute("INSERT INTO messages(author_id,body,kind,ts,channel_id,"
+                            "reply_to_id,updated_at) VALUES(?,?,?,?,?,?,?)",
+                            (user["id"], body, "chat", now, channel_id,
+                             reply_to_id, now))
             mid = cur.lastrowid
+            for aid in attachment_ids:  # 내가 올린 미첨부 파일만 붙인다
+                cur2 = c.execute("UPDATE attachments SET message_id=? WHERE id=? "
+                                 "AND uploader_id=? AND message_id IS NULL",
+                                 (mid, aid, user["id"]))
+                if not cur2.rowcount:
+                    c.execute("DELETE FROM messages WHERE id=?", (mid,))
+                    return None, "bad_attachment"
         return self._message(mid), "ok"
 
     def _message(self, mid):
@@ -650,21 +736,204 @@ class Room:
             row = c.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
         return self._row(row) if row else None
 
+    def _attachments_for(self, mid):
+        with self._db() as c:
+            rows = c.execute("SELECT id,filename,size,mime FROM attachments "
+                             "WHERE message_id=? ORDER BY id", (mid,)).fetchall()
+        return [{"id": r["id"], "filename": r["filename"], "size": r["size"],
+                 "mime": r["mime"],
+                 "download_url": f"/api/attachments/{r['id']}"} for r in rows]
+
     def _row(self, row):
         author = self.participants.get(row["author_id"], {})
+        keys = row.keys()
+        deleted = bool(row["deleted_at"]) if "deleted_at" in keys else False
+        reply_to = None
+        if "reply_to_id" in keys and row["reply_to_id"]:
+            with self._db() as c:
+                pr = c.execute("SELECT * FROM messages WHERE id=?",
+                               (row["reply_to_id"],)).fetchone()
+            if pr:
+                pa = self.participants.get(pr["author_id"], {})
+                pdel = bool(pr["deleted_at"]) if "deleted_at" in pr.keys() else False
+                reply_to = {"id": pr["id"], "author_id": pr["author_id"],
+                            "author_name": pa.get("name", pr["author_id"]),
+                            "body": "" if pdel else pr["body"],
+                            "deleted": pdel}
+            else:
+                reply_to = {"id": row["reply_to_id"], "author_name": "",
+                            "body": "", "deleted": True}
         return {"id": row["id"], "author_id": row["author_id"],
                 "author_name": author.get("name", row["author_id"]),
                 "badge_color": author.get("badge_color") or "#364571",
                 "author_role": author.get("role"), "author_kind": author.get("kind"),
-                "body": row["body"], "kind": row["kind"], "ts": row["ts"],
-                "channel_id": row["channel_id"]}
+                "body": "" if deleted else row["body"], "kind": row["kind"],
+                "ts": row["ts"], "channel_id": row["channel_id"],
+                "reply_to_id": row["reply_to_id"] if "reply_to_id" in keys else None,
+                "reply_to": reply_to,
+                "edited_at": row["edited_at"] if "edited_at" in keys else None,
+                "edited": bool(row["edited_at"]) if "edited_at" in keys else False,
+                "deleted": deleted,
+                "attachments": [] if deleted else self._attachments_for(row["id"])}
+
+    # ---- 0.9.0 자기 메시지 수정·삭제 ----
+    def edit_message(self, user, mid, body):
+        body = (body or "").strip()
+        if not body:
+            raise ValueError("empty")
+        if len(body) > 4000:
+            raise ValueError("too_long")
+        with self._db() as c:
+            row = c.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
+            if not row:
+                raise ValueError("unknown_message")
+            if row["author_id"] != user["id"]:
+                raise ValueError("not_own_message")
+            if row["deleted_at"]:
+                raise ValueError("deleted_message")
+            if row["kind"] != "chat":
+                raise ValueError("not_editable")
+            now = time.time()
+            c.execute("UPDATE messages SET body=?,edited_at=?,updated_at=? WHERE id=?",
+                      (body, now, now, mid))
+            # 0.9.1: 답장 인용도 갱신되게 답장 행을 변경 피드에 올린다
+            c.execute("UPDATE messages SET updated_at=? WHERE reply_to_id=?",
+                      (now, mid))
+        return self._message(mid)
+
+    def delete_message(self, user, mid):
+        with self._db() as c:
+            row = c.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
+            if not row:
+                raise ValueError("unknown_message")
+            if row["author_id"] != user["id"]:
+                raise ValueError("not_own_message")
+            if row["deleted_at"]:
+                raise ValueError("deleted_message")
+            if row["kind"] != "chat":
+                raise ValueError("not_deletable")
+            stored = [r[0] for r in c.execute(
+                "SELECT stored_name FROM attachments WHERE message_id=?", (mid,))]
+            c.execute("DELETE FROM attachments WHERE message_id=?", (mid,))
+            now = time.time()
+            c.execute("UPDATE messages SET body='',deleted_at=?,updated_at=? WHERE id=?",
+                      (now, now, mid))
+            # 0.9.1: 답장 인용도 삭제 표시로 갱신되게 변경 피드에 올린다
+            c.execute("UPDATE messages SET updated_at=? WHERE reply_to_id=?",
+                      (now, mid))
+        for name in stored:
+            (self.uploads_dir / name).unlink(missing_ok=True)
+        return self._message(mid)
+
+    # ---- 0.9.0 FTS5 검색 ----
+    def search_messages(self, query, channel_id=None, limit=50, user=None):
+        q = (query or "").strip()
+        if not q:
+            return []
+        self.purge_old_messages()
+        args = []
+        chan = ""
+        if channel_id is not None:
+            chan = " AND m.channel_id=?"
+            args.append(channel_id)
+        if user is not None and user.get("role") != "owner":
+            # 0.9.1: channel_id 생략 시에도 참여한 방만 검색(비참여 방 노출 방지)
+            chan += (" AND m.channel_id IN (SELECT channel_id FROM "
+                     "channel_participants WHERE participant_id=?)")
+            args.append(user["id"])
+        with self._db() as c:
+            if len(q) >= 3:
+                match = '"' + q.replace('"', '""') + '"'
+                try:
+                    rows = c.execute(
+                        "SELECT m.* FROM messages_fts f JOIN messages m ON m.id=f.rowid "
+                        "WHERE messages_fts MATCH ? AND m.deleted_at IS NULL" + chan +
+                        " ORDER BY m.id DESC LIMIT ?", (match, *args, limit)).fetchall()
+                    return [self._row(r) for r in rows]
+                except sqlite3.Error:
+                    pass
+            rows = c.execute(
+                "SELECT m.* FROM messages m WHERE m.body LIKE ? ESCAPE '\\' "
+                "AND m.deleted_at IS NULL" + chan + " ORDER BY m.id DESC LIMIT ?",
+                ("%" + q.replace("\\", "\\\\").replace("%", "\\%")
+                 .replace("_", "\\_") + "%", *args, limit)).fetchall()
+        return [self._row(r) for r in rows]
+
+    def changed_messages(self, since, channel_id=None, limit=200):
+        sql = "SELECT * FROM messages WHERE updated_at>?"
+        args = [since]
+        if channel_id is not None:
+            sql += " AND channel_id=?"
+            args.append(channel_id)
+        with self._db() as c:
+            rows = c.execute(sql + " ORDER BY updated_at LIMIT ?",
+                             (*args, limit)).fetchall()
+        return [self._row(r) for r in rows]
+
+    # ---- 0.9.0 파일 첨부 ----
+    def save_attachment(self, user, filename, data):
+        name = Path(filename or "").name.strip()
+        if not name:
+            raise ValueError("bad_filename")
+        if len(data) > MAX_ATTACHMENT_BYTES:
+            raise ValueError("file_too_large")
+        if not data:
+            raise ValueError("empty_file")
+        suffixes = [sfx.lower() for sfx in Path(name).suffixes]
+        ext = suffixes[-1] if suffixes else ""
+        if any(sfx in EXECUTABLE_EXTS for sfx in suffixes):
+            raise ValueError("executable_blocked")
+        if ext not in ATTACHMENT_MIME:
+            raise ValueError("file_type_not_allowed")
+        head = data[:4]
+        if head[:2] == b"MZ" or head == b"\x7fELF" or data[:2] == b"#!":
+            raise ValueError("executable_blocked")
+        self.uploads_dir.mkdir(parents=True, exist_ok=True)
+        stored = secrets.token_hex(16) + ext
+        (self.uploads_dir / stored).write_bytes(data)
+        with self._db() as c:
+            cur = c.execute(
+                "INSERT INTO attachments(message_id,uploader_id,filename,stored_name,"
+                "size,mime,created) VALUES(NULL,?,?,?,?,?,?)",
+                (user["id"], name[:200], stored, len(data),
+                 ATTACHMENT_MIME[ext], time.time()))
+            aid = cur.lastrowid
+        return {"id": aid, "filename": name[:200], "size": len(data),
+                "mime": ATTACHMENT_MIME[ext],
+                "download_url": f"/api/attachments/{aid}"}
+
+    def attachment_for_download(self, user, aid):
+        with self._db() as c:
+            row = c.execute("SELECT a.*, m.channel_id AS m_channel FROM attachments a "
+                            "LEFT JOIN messages m ON m.id=a.message_id WHERE a.id=?",
+                            (aid,)).fetchone()
+        if not row:
+            raise ValueError("unknown_attachment")
+        if row["message_id"] is None:
+            if row["uploader_id"] != user["id"]:
+                raise ValueError("not_your_attachment")
+        elif user.get("role") != "owner" and \
+                not self.is_channel_member(row["m_channel"], user["id"]):
+            raise ValueError("not_channel_member")
+        path = self.uploads_dir / row["stored_name"]
+        if not path.exists():
+            raise ValueError("unknown_attachment")
+        return dict(row), path.read_bytes()
 
     def purge_old_messages(self, now=None):
         """30일 지난 잡담(kind='chat')을 실제로 삭제한다. 요약 등 다른 종류는 보관."""
         cutoff = (time.time() if now is None else now) - CHAT_RETENTION_SEC
         with self._db() as c:
+            stored = [r[0] for r in c.execute(
+                "SELECT stored_name FROM attachments WHERE message_id IN "
+                "(SELECT id FROM messages WHERE kind='chat' AND ts<?)", (cutoff,))]
+            c.execute("DELETE FROM attachments WHERE message_id IN "
+                      "(SELECT id FROM messages WHERE kind='chat' AND ts<?)", (cutoff,))
             cur = c.execute("DELETE FROM messages WHERE kind='chat' AND ts<?", (cutoff,))
-            return cur.rowcount
+            count = cur.rowcount
+        for name in stored:
+            (self.uploads_dir / name).unlink(missing_ok=True)
+        return count
 
     def messages_after(self, after=0, limit=200, channel_id=None):
         self.purge_old_messages()  # 메시지 조회 시에도 30일 지난 잡담 실제 삭제
@@ -811,8 +1080,10 @@ class Room:
         if channel_id is None:
             channel_id = self.default_channel_id()
         with self._db() as c:
-            c.execute("INSERT INTO messages(author_id,body,kind,ts,channel_id) VALUES(?,?,?,?,?)",
-                      ("system", body, "system", time.time(), channel_id))
+            now = time.time()
+            c.execute("INSERT INTO messages(author_id,body,kind,ts,channel_id,updated_at) "
+                      "VALUES(?,?,?,?,?,?)",
+                      ("system", body, "system", now, channel_id, now))
 
     def route_mentions(self, message, sync=False):
         """멘션된 AI에게 라우팅한다. 호출 전 상한·비상 정지를 검사한다."""
@@ -1036,16 +1307,62 @@ def make_handler(room):
                 cid = q.get("channel_id", [None])[0]
                 if cid and user.get("role") != "owner" and not room.is_channel_member(int(cid), user["id"]):
                     return self._json(403, {"error": "not_channel_member"})
+                changed_since = q.get("changed_since", [None])[0]
+                changed = []
+                if changed_since:
+                    changed = room.changed_messages(
+                        float(changed_since),
+                        channel_id=int(cid) if cid else None)
                 return self._json(200, {"messages": room.messages_after(
                                         after, channel_id=int(cid) if cid else None),
+                                        "changed": changed,
+                                        "server_time": time.time(),
                                         "typing": room.typing_list(),
                                         "emergency_stop": room.safety.emergency_stop})
+            if u.path == "/api/search":  # 0.9.0 FTS5 검색
+                q = parse_qs(u.query)
+                cid = q.get("channel_id", [None])[0]
+                if cid and user.get("role") != "owner" and not room.is_channel_member(int(cid), user["id"]):
+                    return self._json(403, {"error": "not_channel_member"})
+                return self._json(200, {"results": room.search_messages(
+                    q.get("q", [""])[0],
+                    channel_id=int(cid) if cid else None, user=user)})
+            m = re.fullmatch(r"/api/attachments/(\d+)", u.path)
+            if m:  # 0.9.0 첨부 내려받기: 실행 방지 헤더
+                try:
+                    meta, data = room.attachment_for_download(user, int(m.group(1)))
+                except ValueError as e:
+                    code = 404 if str(e) == "unknown_attachment" else 403
+                    return self._json(code, {"error": str(e)})
+                fname = quote(meta["filename"])
+                return self._send(200, data, meta["mime"], extra={
+                    "Content-Disposition":
+                        f"attachment; filename*=UTF-8''{fname}",
+                    "X-Content-Type-Options": "nosniff",
+                    "Content-Security-Policy": "default-src 'none'; sandbox",
+                    "Cache-Control": "private, no-store",
+                    "Referrer-Policy": "no-referrer"})
             if u.path == "/api/monitor":
                 return self._json(200, room.monitor())
             return self._json(404, {"error": "not_found"})
 
         def do_POST(self):
             u = urlparse(self.path)
+            if u.path == "/api/attachments":  # 0.9.0 파일 첨부(원본 바이트)
+                user = self._user()
+                if not user:
+                    return self._json(401, {"error": "login_required"})
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > MAX_ATTACHMENT_BYTES:
+                    return self._json(413, {"error": "file_too_large"})
+                data_bytes = self.rfile.read(n) if n > 0 else b""
+                filename = unquote(self.headers.get("X-Filename", ""))
+                try:
+                    att = room.save_attachment(user, filename, data_bytes)
+                except ValueError as e:
+                    code = 413 if str(e) == "file_too_large" else 400
+                    return self._json(code, {"error": str(e)})
+                return self._json(201, {"attachment": att})
             data = self._body_json()
             if u.path == "/api/login":
                 token = room.login(str(data.get("id", "")), str(data.get("password", "")), data.get("otp"))
@@ -1071,11 +1388,14 @@ def make_handler(room):
                 return self._json(200, {"ok": True}, extra={
                     "Set-Cookie": "session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"})
             if u.path == "/api/messages":
-                msg, reason = room.post_message(user, str(data.get("body", "")),
-                                                channel_id=data.get("channel_id"))
+                msg, reason = room.post_message(
+                    user, str(data.get("body", "")),
+                    channel_id=data.get("channel_id"),
+                    reply_to_id=data.get("reply_to_id"),
+                    attachment_ids=data.get("attachment_ids"))
                 if not msg:
                     return self._json(403 if reason == "not_channel_member" else
-                                      429 if reason not in ("empty", "too_long", "unknown_channel") else 400,
+                                      429 if reason not in ("empty", "too_long", "unknown_channel", "bad_reply_target", "bad_attachment") else 400,
                                       {"error": reason})
                 routes = room.route_mentions(msg)
                 return self._json(201, {"message": msg, "routes": routes})
@@ -1118,6 +1438,15 @@ def make_handler(room):
             user = self._user()
             if not user:
                 return self._json(401, {"error": "login_required"})
+            m = re.fullmatch(r"/api/messages/(\d+)", u.path)
+            if m:  # 0.9.0 자기 메시지 삭제
+                try:
+                    return self._json(200, {"message":
+                                            room.delete_message(user, int(m.group(1)))})
+                except ValueError as e:
+                    code = 403 if str(e) == "not_own_message" else \
+                        404 if str(e) == "unknown_message" else 400
+                    return self._json(code, {"error": str(e)})
             m = re.fullmatch(r"/api/channels/(\d+)/participants/([^/]+)", u.path)
             if m:
                 try:
@@ -1141,6 +1470,15 @@ def make_handler(room):
             if not user:
                 return self._json(401, {"error": "login_required"})
             try:
+                m = re.fullmatch(r"/api/messages/(\d+)", u.path)
+                if m:  # 0.9.0 자기 메시지 수정
+                    try:
+                        return self._json(200, {"message": room.edit_message(
+                            user, int(m.group(1)), str(data.get("body", "")))})
+                    except ValueError as e:
+                        code = 403 if str(e) == "not_own_message" else \
+                            404 if str(e) == "unknown_message" else 400
+                        return self._json(code, {"error": str(e)})
                 if u.path == "/api/me/totp/setup":
                     return self._json(200, room.totp_setup(user, data))
                 if u.path == "/api/me/totp/confirm":

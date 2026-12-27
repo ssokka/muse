@@ -49,20 +49,30 @@ class UiStyleTest(unittest.TestCase):
         self.assertIn(".select-field { appearance: none;", CSS)
 
     def test_settings_separation(self):
+        # 0.8.0 분리: 메인 설정은 방 전체+내 계정, AI 관리는 전용 화면
         settings = dialog_html("settings-dialog")
-        participants = dialog_html("participants-dialog")
-        # 메인 설정은 방 전체 설정만: 참여자·내 프로필 입력칸 없음
-        for marker in ('id="pf-', 'id="my-', 'id="totp-'):
+        ai_manage = dialog_html("ai-manage-dialog")
+        for marker in ('id="pf-',):
             self.assertNotIn(marker, settings)
         self.assertIn('id="room-setting-name"', settings)
-        # 참여자 설정은 참여자 창에: 관리 + 내 프로필·계정
-        for marker in ('id="pf-save"', 'id="my-save"', 'id="my-account-save"',
-                       'id="totp-confirm"', 'id="participants-close"'):
-            self.assertIn(marker, participants)
+        for marker in ('id="my-save"', 'id="my-account-save"', 'id="totp-confirm"'):
+            self.assertIn(marker, settings)
+        for marker in ('id="pf-save"', 'id="invite-existing-btn"',
+                       'id="ai-manage-close"'):
+            self.assertIn(marker, ai_manage)
 
-    def test_version_070(self):
-        self.assertIn('VERSION = "0.7.0"', (ROOT / "app.py").read_text(encoding="utf-8"))
-        self.assertIn('APP_VERSION = "0.7.0"', JS)
+    def test_version_091(self):
+        self.assertIn('VERSION = "0.9.1"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('APP_VERSION = "0.9.1"', JS)
+
+    def test_090_ui_markers(self):
+        # 답장·수정·삭제·검색·첨부(버튼+드래그) 화면 요소
+        for marker in ('id="search-input"', 'id="search-btn"', 'id="attach-btn"',
+                       'id="attach-input"', 'id="reply-bar"', 'id="search-dialog"'):
+            self.assertIn(marker, HTML)
+        for marker in ("startReply", "startEdit", "uploadFiles", "runSearch",
+                       '"drop"', "reply-quote", "edited-mark"):
+            self.assertIn(marker, JS)
 
 
 if __name__ == "__main__":

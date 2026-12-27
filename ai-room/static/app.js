@@ -4,7 +4,8 @@ let me = null, lastId = 0, stopped = false;
 let participants = [], allParticipants = [], lastDateKey = ""; // participants=이 방, all=전체
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
-const APP_VERSION = "0.8.0"; // 지금 화면 버전(새 버전 감지 기준)
+let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
+const APP_VERSION = "0.9.1"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -195,21 +196,13 @@ async function loadParticipants() {
 
 function dateKey(d) { return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); }
 
-function appendMessage(m) {
+function renderMessage(m) {
   const when = new Date(m.ts * 1000);
-  const key = dateKey(when);
-  if (key !== lastDateKey) {
-    lastDateKey = key;
-    const div = document.createElement("div");
-    div.className = "date-divider";
-    div.textContent = when.toLocaleDateString("ko-KR",
-      {year: "numeric", month: "long", day: "numeric", weekday: "long"});
-    $("messages").appendChild(div);
-  }
   const mine = me && m.author_id === me.id;
   const system = m.kind === "system" || m.author_id === "system";
   const row = document.createElement("div");
   row.className = "msg-row" + (mine ? " mine" : "") + (system ? " system" : "");
+  row.dataset.messageId = m.id;
   if (!system && !mine) {
     row.appendChild(avatarEl(participantById(m.author_id) ||
       {role: m.author_role, kind: m.author_kind, badge_color: m.badge_color}));
@@ -225,16 +218,111 @@ function appendMessage(m) {
     const time = document.createElement("small");
     time.textContent = when.toLocaleTimeString("ko-KR", {hour: "2-digit", minute: "2-digit"});
     meta.append(name, badge, time);
+    if (m.edited && !m.deleted) {
+      const ed = document.createElement("small");
+      ed.className = "edited-mark"; ed.textContent = "(수정됨)";
+      meta.appendChild(ed);
+    }
     wrap.appendChild(meta);
   }
   const bubble = document.createElement("div");
   bubble.className = "bubble";
-  const p = document.createElement("p"); p.textContent = m.body;
+  if (m.reply_to) { // 0.9.0 답장 원문 함께 표시
+    const quote = document.createElement("div");
+    quote.className = "reply-quote";
+    quote.textContent = m.reply_to.deleted
+      ? "삭제된 메시지에 대한 답장"
+      : `${m.reply_to.author_name}: ${m.reply_to.body}`;
+    bubble.appendChild(quote);
+  }
+  const p = document.createElement("p");
+  p.textContent = m.deleted ? "삭제된 메시지입니다." : m.body;
+  if (m.deleted) p.className = "deleted-body";
   bubble.appendChild(p);
+  for (const att of (m.attachments || [])) { // 0.9.0 첨부 내려받기
+    const a = document.createElement("a");
+    a.className = "attachment-link";
+    a.href = att.download_url;
+    a.setAttribute("download", att.filename);
+    a.textContent = `📎 ${att.filename} (${Math.max(1, Math.round(att.size / 1024))}KB)`;
+    bubble.appendChild(a);
+  }
   wrap.appendChild(bubble);
+  if (!system && !m.deleted) { // 0.9.0 답장·자기 메시지 수정/삭제
+    const actions = document.createElement("div");
+    actions.className = "msg-actions";
+    const replyBtn = document.createElement("button");
+    replyBtn.type = "button"; replyBtn.className = "btn btn-ghost msg-action-btn";
+    replyBtn.textContent = "답장";
+    replyBtn.addEventListener("click", () => startReply(m));
+    actions.appendChild(replyBtn);
+    if (mine) {
+      const editBtn = document.createElement("button");
+      editBtn.type = "button"; editBtn.className = "btn btn-ghost msg-action-btn";
+      editBtn.textContent = "수정";
+      editBtn.addEventListener("click", () => startEdit(m));
+      const delBtn = document.createElement("button");
+      delBtn.type = "button"; delBtn.className = "btn btn-ghost msg-action-btn";
+      delBtn.textContent = "삭제";
+      delBtn.addEventListener("click", async () => {
+        const ok = await floatingConfirm("메시지 삭제",
+          "내 메시지를 삭제할까요?", "삭제");
+        if (!ok) return;
+        try {
+          const r = await api(`/api/messages/${m.id}`, {method: "DELETE"});
+          upsertMessage(r.message);
+        } catch (err) { await floatingAlert("삭제하지 못했어요", err.message); }
+      });
+      actions.append(editBtn, delBtn);
+    }
+    wrap.appendChild(actions);
+  }
   row.appendChild(wrap);
-  $("messages").appendChild(row);
+  return row;
 }
+
+function upsertMessage(m) {
+  const old = document.querySelector(`[data-message-id="${m.id}"]`);
+  if (old) old.replaceWith(renderMessage(m));
+}
+
+function appendMessage(m) {
+  const when = new Date(m.ts * 1000);
+  const key = dateKey(when);
+  if (key !== lastDateKey) {
+    lastDateKey = key;
+    const div = document.createElement("div");
+    div.className = "date-divider";
+    div.textContent = when.toLocaleDateString("ko-KR",
+      {year: "numeric", month: "long", day: "numeric", weekday: "long"});
+    $("messages").appendChild(div);
+  }
+  $("messages").appendChild(renderMessage(m));
+}
+
+// 0.9.0 답장·수정 상태 표시줄
+function showReplyBar(text) {
+  $("reply-bar-text").textContent = text;
+  $("reply-bar").hidden = false;
+}
+function clearReplyEdit() {
+  replyTo = null; editingMessageId = null;
+  $("reply-bar").hidden = true;
+}
+function startReply(m) {
+  editingMessageId = null; replyTo = m;
+  showReplyBar(`답장: ${m.author_name}: ${m.body}`);
+  $("send-input").focus();
+}
+function startEdit(m) {
+  replyTo = null; editingMessageId = m.id;
+  showReplyBar("내 메시지 수정 중");
+  $("send-input").value = m.body;
+  $("send-input").focus();
+}
+$("reply-cancel-btn").addEventListener("click", () => {
+  clearReplyEdit(); $("send-input").value = "";
+});
 
 async function loadChannels() {
   const data = await api("/api/channels");
@@ -259,14 +347,19 @@ async function loadChannels() {
 }
 
 function resetMessages() {
-  lastId = 0; lastDateKey = "";
+  lastId = 0; lastDateKey = ""; lastChanged = 0;
+  clearReplyEdit(); pendingAttachments = []; renderAttachChips();
   $("messages").innerHTML = "";
 }
 
 async function poll() {
   try {
     const q = currentChannelId ? `&channel_id=${currentChannelId}` : "";
-    const {messages, typing, emergency_stop} = await api(`/api/messages?after=${lastId}${q}`);
+    const ch = lastChanged ? `&changed_since=${lastChanged}` : "";
+    const {messages, changed, server_time, typing, emergency_stop} =
+      await api(`/api/messages?after=${lastId}${q}${ch}`);
+    if (server_time) lastChanged = server_time;
+    for (const m of (changed || [])) upsertMessage(m); // 수정·삭제 반영
     serverTyping = typing || [];
     $("conn").lastChild.textContent = "연결됨";
     stopped = emergency_stop; renderStop();
@@ -406,15 +499,108 @@ $("send-input").addEventListener("keydown", (e) => {
 $("send-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const body = $("send-input").value.trim();
-  if (!body) return;
+  if (!body && !pendingAttachments.length) return;
   try {
-    await api("/api/messages", {method: "POST", body: JSON.stringify({body, channel_id: currentChannelId})});
+    if (editingMessageId) { // 0.9.0 자기 메시지 수정
+      const r = await api(`/api/messages/${editingMessageId}`,
+        {method: "PATCH", body: JSON.stringify({body})});
+      upsertMessage(r.message);
+    } else {
+      await api("/api/messages", {method: "POST", body: JSON.stringify({
+        body, channel_id: currentChannelId,
+        reply_to_id: replyTo ? replyTo.id : null,
+        attachment_ids: pendingAttachments.map((a) => a.id)})});
+      pendingAttachments = []; renderAttachChips();
+    }
+    clearReplyEdit();
     $("send-input").value = "";
     closeMention();
-    // 입력 중 표시는 서버 상태로 poll에서 받아온다(타임아웃·취소 포함)
     await poll();
   } catch (err) { await floatingAlert("보내지 못했어요", err.message); }
 });
+
+// ---- 0.9.0 파일 첨부: 버튼+드래그, 개당 10MB, 허용 형식만 ----
+const ATTACH_EXTS = [".png",".jpg",".jpeg",".gif",".webp",".txt",".md",".csv",
+  ".json",".log",".pdf",".zip",".docx",".xlsx",".pptx",".mp3",".wav",".mp4"];
+function renderAttachChips() {
+  const box = $("attach-chips");
+  box.innerHTML = "";
+  box.hidden = pendingAttachments.length === 0;
+  pendingAttachments.forEach((att, i) => {
+    const chip = document.createElement("span");
+    chip.className = "attach-chip";
+    chip.textContent = `📎 ${att.filename} `;
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn btn-ghost attach-chip-remove";
+    btn.textContent = "빼기"; btn.setAttribute("aria-label", att.filename + " 첨부 빼기");
+    btn.addEventListener("click", () => {
+      pendingAttachments.splice(i, 1); renderAttachChips();
+    });
+    chip.appendChild(btn);
+    box.appendChild(chip);
+  });
+}
+async function uploadFiles(files) {
+  for (const file of files) {
+    const ext = "." + (file.name.split(".").pop() || "").toLowerCase();
+    if (!ATTACH_EXTS.includes(ext)) {
+      await floatingAlert("첨부할 수 없어요",
+        `${file.name}: 허용되지 않는 형식이에요. 실행 파일은 올릴 수 없어요.`);
+      continue;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      await floatingAlert("첨부할 수 없어요", `${file.name}: 개당 10MB까지예요.`);
+      continue;
+    }
+    try {
+      const r = await fetch("/api/attachments", {method: "POST",
+        headers: {"X-Filename": encodeURIComponent(file.name)}, body: file});
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || r.status);
+      pendingAttachments.push(data.attachment);
+      renderAttachChips();
+    } catch (err) {
+      await floatingAlert("첨부하지 못했어요", `${file.name}: ${err.message}`);
+    }
+  }
+}
+$("attach-btn").addEventListener("click", () => $("attach-input").click());
+$("attach-input").addEventListener("change", async (e) => {
+  await uploadFiles([...e.target.files]);
+  e.target.value = "";
+});
+for (const ev of ["dragover", "drop"]) {
+  $("room").addEventListener(ev, (e) => e.preventDefault());
+}
+$("room").addEventListener("drop", async (e) => {
+  const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
+  if (files.length) await uploadFiles(files);
+});
+
+// ---- 0.9.0 검색(FTS5) ----
+async function runSearch() {
+  const q = $("search-input").value.trim();
+  if (!q) return;
+  try {
+    const cid = currentChannelId ? `&channel_id=${currentChannelId}` : "";
+    const data = await api(`/api/search?q=${encodeURIComponent(q)}${cid}`);
+    const ul = $("search-results");
+    ul.innerHTML = "";
+    for (const m of data.results) {
+      const li = document.createElement("li");
+      li.className = "search-result";
+      li.textContent = `${m.author_name}: ${m.body}`;
+      ul.appendChild(li);
+    }
+    $("search-empty").hidden = data.results.length > 0;
+    $("search-dialog").showModal();
+  } catch (err) { await floatingAlert("검색하지 못했어요", err.message); }
+}
+$("search-btn").addEventListener("click", runSearch);
+$("search-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); runSearch(); }
+});
+$("search-close").addEventListener("click", () => $("search-dialog").close());
 
 // ---- 왼쪽 참여자·오른쪽 작업 모니터 접기/펴기(0.8.0): 접힌 상태를 기억한다 ----
 function storedCollapsed(key) {

@@ -225,7 +225,7 @@ def check_viewport(browser, base, user, password, label, width, height, shots):
     # 0.6.0 설정 분리: 메인 설정은 방 전체 설정만(참여자·내 프로필 입력칸 없음)
     sep = page.evaluate("""() => ({
       settingsHasParticipant: !!document.querySelector(
-        '#settings-dialog [id^="pf-"], #settings-dialog [id^="my-"]'),
+        '#settings-dialog [id^="pf-"]'),
       roomName: document.querySelector('#room-setting-name').value,
       version: document.querySelector('#room-setting-version').value})""")
     report("PASS" if not sep["settingsHasParticipant"] and sep["roomName"]
@@ -236,46 +236,73 @@ def check_viewport(browser, base, user, password, label, width, height, shots):
     closed = page.evaluate("() => !document.querySelector('#settings-dialog').open")
     report("PASS" if closed else "FAIL", f"{label} 설정 창 닫기(취소)")
 
-    # 참여자 전용 모달(0.4.1 분리): 목록 선택/저장/취소
-    page.click("#participants-btn")
-    page.wait_for_selector("#participants-dialog[open]", timeout=5000)
-    page.wait_for_timeout(500)
-    # 0.6.0 설정 분리: 내 프로필·계정은 참여자 창에 있다
-    has_profile = page.evaluate(
-        "() => !!document.querySelector('#participants-dialog #my-save')")
-    report("PASS" if has_profile else "FAIL", f"{label} 참여자 설정 분리")
-    items = page.locator("#admin-list .admin-item")
-    if items.count():
-        items.nth(1 if items.count() > 1 else 0).click()  # 참여자 선택
-        page.click("#pf-save")  # 값 변경 없이 저장 (임시 DB라 안전)
-        page.wait_for_timeout(700)
-        err = page.inner_text("#admin-error").strip()
-        report("FAIL" if err else "PASS", f"{label} 참여자 저장", err)
-    else:
-        report("FAIL", f"{label} 참여자 목록", "admin-item 없음")
-    page.click("#participants-cancel")
-    page.wait_for_timeout(300)
-
-    # '+ 초대' 모달 + 탭 전환 (0.4.1 기능: 없으면 SKIP)
-    invite = page.locator("#invite-btn:not([hidden])")
-    if invite.count():
-        invite.first.click()
+    # AI 관리 전용 화면(0.8.0 분리): 목록 선택/저장/닫기
+    if page.locator("#ai-manage-btn:not([hidden])").count():
+        page.click("#ai-manage-btn")
+        page.wait_for_selector("#ai-manage-dialog[open]", timeout=5000)
         page.wait_for_timeout(500)
-        page.screenshot(path=str(shots / f"{label}-invite.png"))
-        tabs = page.locator("[role='tab']")
-        for i in range(tabs.count()):
-            tabs.nth(i).click()
-            page.wait_for_timeout(200)
-        report("PASS", f"{label} + 초대 모달 탭 전환", f"탭 {tabs.count()}개")
-        no_h_scroll(page, f"{label} 초대")
-        cancel = page.locator("#participants-cancel")
-        if cancel.count():
-            cancel.first.click()
+        has_invite = page.evaluate(
+            "() => !!document.querySelector('#ai-manage-dialog #invite-existing-btn')")
+        report("PASS" if has_invite else "FAIL", f"{label} AI 관리 분리·초대")
+        items = page.locator("#admin-list .admin-item")
+        if items.count():
+            items.first.click()
+            page.click("#pf-save")  # 값 변경 없이 저장 (임시 DB라 안전)
+            page.wait_for_timeout(700)
+            err = page.inner_text("#admin-error").strip()
+            report("FAIL" if err else "PASS", f"{label} AI 설정 저장", err)
         else:
-            page.keyboard.press("Escape")
+            report("FAIL", f"{label} AI 목록", "admin-item 없음")
+        page.click("#ai-manage-close")
         page.wait_for_timeout(300)
     else:
-        report("SKIP", f"{label} + 초대 모달 탭 전환", "아직 없음(0.4.1)")
+        report("SKIP", f"{label} AI 관리", "주인 아님")
+
+    # 0.9.0 답장·수정·삭제·검색·첨부 버튼
+    page.fill("#send-input", "점검원본글")
+    page.click("#send-btn")
+    page.wait_for_timeout(800)
+    own = page.locator(".msg-row.mine").last
+    if own.count():
+        own.locator(".msg-action-btn", has_text="답장").click()
+        bar = page.inner_text("#reply-bar-text")
+        page.fill("#send-input", "점검답장글")
+        page.click("#send-btn")
+        page.wait_for_timeout(800)
+        quote = page.locator(".reply-quote").last.inner_text() \
+            if page.locator(".reply-quote").count() else ""
+        report("PASS" if "점검원본글" in bar and "점검원본글" in quote else "FAIL",
+               f"{label} 0.9.0 답장 원문 표시", quote)
+        own = page.locator(".msg-row.mine").last
+        own.locator(".msg-action-btn", has_text="수정").click()
+        page.fill("#send-input", "점검수정글")
+        page.click("#send-btn")
+        page.wait_for_timeout(800)
+        edited = page.locator(".edited-mark").count() > 0
+        body_ok = "점검수정글" in page.inner_text("#messages")
+        report("PASS" if edited and body_ok else "FAIL",
+               f"{label} 0.9.0 자기 메시지 수정+표시")
+        page.fill("#search-input", "점검수정")
+        page.click("#search-btn")
+        page.wait_for_timeout(700)
+        found = page.locator("#search-results .search-result").count()
+        report("PASS" if found >= 1 else "FAIL",
+               f"{label} 0.9.0 FTS5 검색", f"결과 {found}건")
+        if page.locator("#search-dialog[open]").count():
+            page.click("#search-close")
+            page.wait_for_timeout(300)
+        own = page.locator(".msg-row.mine").last
+        own.locator(".msg-action-btn", has_text="삭제").click()
+        page.wait_for_selector("#floating-dialog[open]", timeout=5000)
+        page.click("#floating-confirm")
+        page.wait_for_timeout(800)
+        deleted = "삭제된 메시지입니다." in page.inner_text("#messages")
+        report("PASS" if deleted else "FAIL", f"{label} 0.9.0 자기 메시지 삭제")
+    else:
+        report("FAIL", f"{label} 0.9.0 메시지 액션", "내 메시지 없음")
+    attach_ok = page.locator("#attach-btn").count() == 1 and \
+        page.locator("#attach-input").count() == 1
+    report("PASS" if attach_ok else "FAIL", f"{label} 0.9.0 파일 첨부 버튼")
 
     # 개별 @멘션 자동완성
     page.fill("#send-input", "@")
