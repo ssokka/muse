@@ -185,7 +185,7 @@ async function enter() {
 $("login-btn").addEventListener("click", async () => {
   try {
     await api("/api/login", {method: "POST", body: JSON.stringify(
-      {id: $("login-id").value.trim(), password: $("login-pw").value})});
+      {id: $("login-id").value.trim(), password: $("login-pw").value, otp: $("login-otp").value.trim()})});
     await enter();
   } catch (e) { $("login-error").textContent = "아이디 또는 비밀번호가 맞지 않아요."; }
 });
@@ -339,7 +339,7 @@ function fillForm(p) {
 }
 async function loadSettings() {
   if (me) {
-    $("my-name").value = me.name;
+    $("my-name").value = me.name; $("my-id").value = me.id;
     $("my-mention").value = me.mention_name || me.name;
     $("my-color").value = me.badge_color || "#364571";
   }
@@ -422,3 +422,29 @@ $("my-save").addEventListener("click", async () => {
 
 
 enter().catch(() => { /* 로그인 화면 유지 */ });
+
+$("my-account-save").addEventListener("click", async () => {
+  try {
+    await api("/api/me/account", {method: "PATCH", body: JSON.stringify({
+      id: $("my-id").value.trim(), current_password: $("my-cur-pw").value,
+      new_password: $("my-new-pw").value})});
+    $("my-cur-pw").value=""; $("my-new-pw").value="";
+    $("account-error").textContent = "저장했습니다. 다음 로그인부터 새 아이디·비밀번호를 쓰세요.";
+  } catch (e) { $("account-error").textContent = "저장 실패: " + e.message; }
+});
+
+$("totp-setup").addEventListener("click", async () => {
+  try { const r=await api("/api/me/totp/setup",{method:"PATCH",body:JSON.stringify({current_password:$("my-cur-pw").value})});
+    $("totp-secret").textContent="인증 앱에 이 키를 넣으세요: "+r.secret;
+  } catch(e){ $("totp-error").textContent="실패: "+e.message; }
+});
+$("totp-confirm").addEventListener("click", async () => {
+  try { await api("/api/me/totp/confirm",{method:"PATCH",body:JSON.stringify({code:$("totp-code").value.trim()})});
+    $("totp-error").textContent="2단계 인증이 켜졌습니다.";
+  } catch(e){ $("totp-error").textContent="실패: "+e.message; }
+});
+$("totp-disable").addEventListener("click", async () => {
+  try { await api("/api/me/totp/disable",{method:"PATCH",body:JSON.stringify({current_password:$("my-cur-pw").value})});
+    $("totp-error").textContent="2단계 인증이 꺼졌습니다.";
+  } catch(e){ $("totp-error").textContent="실패: "+e.message; }
+});

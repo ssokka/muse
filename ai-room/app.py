@@ -9,7 +9,7 @@ API 키는 DB에 Fernet 암호화 저장(마스터키 .env AI_ROOM_SECRET, 분�
 피클 AI 상시 폴링 금지(0토큰 감시 스크립트만 허용) — 이 서버는 피클을 폴링하지 않는다.
 상한값은 설정 파일의 limits에서 읽는다(코드 하드코딩 금지).
 """
-import argparse, hashlib, hmac, json, os, re, secrets, shutil, sqlite3, sys, threading, time
+import argparse, base64, struct, hashlib, hmac, json, os, re, secrets, shutil, sqlite3, sys, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -20,7 +20,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
                   ".env를 반드시 백업하세요.")
@@ -54,6 +54,18 @@ def public_participant(p, admin=False):
                     "has_api_key": bool(p.get("api_key_enc")),
                     "has_bridge_token": bool(p.get("bridge_token_hash"))})
     return out
+
+
+def totp_code(secret_b32, at=None):
+    key=base64.b32decode(secret_b32)
+    counter=int((at or time.time())//30)
+    digest=hmac.new(key, struct.pack(">Q",counter), hashlib.sha1).digest()
+    o=digest[-1]&0x0f
+    return f"{(struct.unpack('>I',digest[o:o+4])[0]&0x7fffffff)%1000000:06d}"
+
+def totp_verify(secret_b32, code):
+    code=str(code or "").strip()
+    return bool(secret_b32) and any(hmac.compare_digest(totp_code(secret_b32,time.time()+d*30),code) for d in (-1,0,1))
 
 
 class Room:
@@ -149,6 +161,11 @@ class Room:
               participant_id TEXT NOT NULL, tokens INTEGER NOT NULL DEFAULT 0,
               ts REAL NOT NULL);
             """)
+            cols=[r[1] for r in c.execute("PRAGMA table_info(participants)")]
+            if "totp_secret_enc" not in cols:
+                c.execute("ALTER TABLE participants ADD COLUMN totp_secret_enc TEXT")
+            if "totp_pending_enc" not in cols:
+                c.execute("ALTER TABLE participants ADD COLUMN totp_pending_enc TEXT")
 
     def _seed_participants(self):
         """DB가 비어 있으면 설정 파일 참여자를 무손실로 옮긴다(기존 4명·히스토리 유지)."""
@@ -204,11 +221,15 @@ class Room:
                       "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
 
     # ---- 인증 ----
-    def login(self, user_id, password):
+    def login(self, user_id, password, otp=None):
         user = self.participants.get(user_id)
         if not user or not user.get("active", True) \
                 or not verify_password(password, user.get("password_hash", "")):
             return None
+        if user.get("totp_secret_enc"):
+            try: sec=decrypt_api_key(self.secret,user["totp_secret_enc"])
+            except Exception: return None
+            if not totp_verify(sec, otp): return None
         token = secrets.token_urlsafe(32)
         th = hashlib.sha256(token.encode()).hexdigest()
         with self._db() as c:
@@ -341,6 +362,51 @@ class Room:
                  password_hash, api_key_enc, time.time(), pid))
         self._refresh_participants()
         return public_participant(self.participants[pid], admin=True)
+
+    def update_own_account(self, user, data):
+        """계정 아이디·비밀번호 변경. 현재 비밀번호 확인 필수."""
+        if not verify_password(str(data.get("current_password","")), user.get("password_hash","")):
+            raise ValueError("current_password_wrong")
+        new_id=str(data.get("id",user["id"])).strip()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", new_id):
+            raise ValueError("bad_id")
+        if new_id!=user["id"] and new_id in self.participants:
+            raise ValueError("id_taken")
+        pw_hash=user.get("password_hash","")
+        if data.get("new_password"):
+            if len(str(data["new_password"]))<4: raise ValueError("password_too_short")
+            pw_hash=hash_password(str(data["new_password"]))
+        with self._db() as c:
+            c.execute("UPDATE participants SET id=?,password_hash=?,updated=? WHERE id=?",(new_id,pw_hash,time.time(),user["id"]))
+            c.execute("UPDATE messages SET author_id=? WHERE author_id=?",(new_id,user["id"]))
+            c.execute("UPDATE sessions SET user_id=? WHERE user_id=?",(new_id,user["id"]))
+        self._refresh_participants()
+        return public_participant(self.participants[new_id], admin=True)
+
+    def totp_setup(self, user, data):
+        if not verify_password(str(data.get("current_password","")), user.get("password_hash","")):
+            raise ValueError("current_password_wrong")
+        if not self.secret: raise ValueError("secret_missing")
+        sec=base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+        with self._db() as c:
+            c.execute("UPDATE participants SET totp_pending_enc=? WHERE id=?",(encrypt_api_key(self.secret,sec),user["id"]))
+        self._refresh_participants()
+        return {"secret":sec,"otpauth":f"otpauth://totp/ai-room:{user['id']}?secret={sec}&issuer=ai-room"}
+
+    def totp_confirm(self, user, data):
+        if not user.get("totp_pending_enc"): raise ValueError("totp_not_pending")
+        sec=decrypt_api_key(self.secret,user["totp_pending_enc"])
+        if not totp_verify(sec,data.get("code")): raise ValueError("totp_code_wrong")
+        with self._db() as c:
+            c.execute("UPDATE participants SET totp_secret_enc=?,totp_pending_enc=NULL WHERE id=?",(user["totp_pending_enc"],user["id"]))
+        self._refresh_participants(); return {"totp_enabled":True}
+
+    def totp_disable(self, user, data):
+        if not verify_password(str(data.get("current_password","")), user.get("password_hash","")):
+            raise ValueError("current_password_wrong")
+        with self._db() as c:
+            c.execute("UPDATE participants SET totp_secret_enc=NULL,totp_pending_enc=NULL WHERE id=?",(user["id"],))
+        self._refresh_participants(); return {"totp_enabled":False}
 
     def update_own_profile(self, user, data):
         """본인 이름·프로필(표시명, @호출명, 배지색) 변경."""
@@ -766,7 +832,7 @@ def make_handler(room):
             u = urlparse(self.path)
             data = self._body_json()
             if u.path == "/api/login":
-                token = room.login(str(data.get("id", "")), str(data.get("password", "")))
+                token = room.login(str(data.get("id", "")), str(data.get("password", "")), data.get("otp"))
                 if not token:
                     return self._json(401, {"error": "bad_credentials"})
                 return self._json(200, {"ok": True}, extra={
@@ -823,6 +889,14 @@ def make_handler(room):
             if not user:
                 return self._json(401, {"error": "login_required"})
             try:
+                if u.path == "/api/me/totp/setup":
+                    return self._json(200, room.totp_setup(user, data))
+                if u.path == "/api/me/totp/confirm":
+                    return self._json(200, room.totp_confirm(user, data))
+                if u.path == "/api/me/totp/disable":
+                    return self._json(200, room.totp_disable(user, data))
+                if u.path == "/api/me/account":
+                    return self._json(200, {"participant": room.update_own_account(user, data)})
                 if u.path == "/api/me/profile":
                     return self._json(200, {"participant": room.update_own_profile(user, data)})
                 m = re.fullmatch(r"/api/participants/([^/]+)", u.path)

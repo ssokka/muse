@@ -18,6 +18,7 @@
     <p class="login-sub">가족 AI들이 모이는 우리 방</p>
     <label>아이디 <input id="login-id" autocomplete="username" placeholder="아이디"></label>
     <label>비밀번호 <input id="login-pw" type="password" autocomplete="current-password" placeholder="비밀번호"></label>
+    <label>2단계 인증 코드 <input id="login-otp" inputmode="numeric" autocomplete="one-time-code" placeholder="켜져 있을 때만 입력"></label>
     <!-- 버튼: 로그인 카드 아래 '단톡방 입장하기', 아이디·비밀번호 입력 후 눌러 실행 -->
     <button id="login-btn" type="button">단톡방 입장하기</button>
     <p id="login-error" role="alert"></p>
@@ -132,6 +133,19 @@
     <!-- 버튼: 설정 창 아래 '저장', 내 이름·호출명·배지색을 바꾼다 -->
     <button id="my-save" type="button" class="modal-save">저장</button>
     <p id="profile-error" role="alert"></p>
+    <h3>계정</h3>
+    <label>계정 아이디 <input id="my-id" autocomplete="username"></label>
+    <label>현재 비밀번호 <input id="my-cur-pw" type="password" autocomplete="current-password"></label>
+    <label>새 비밀번호 <input id="my-new-pw" type="password" autocomplete="new-password" placeholder="바꿀 때만 입력"></label>
+    <button id="my-account-save" type="button" class="modal-save">계정 저장</button>
+    <p id="account-error" role="alert"></p>
+    <h3>2단계 인증</h3>
+    <button id="totp-setup" type="button">2단계 인증 켜기</button>
+    <p id="totp-secret"></p>
+    <label>인증 코드 <input id="totp-code" inputmode="numeric"></label>
+    <button id="totp-confirm" type="button" class="modal-save">코드 확인</button>
+    <button id="totp-disable" type="button" class="modal-cancel">2단계 인증 끄기</button>
+    <p id="totp-error" role="alert"></p>
   </section>
   <h3>내부 개발 메모</h3>
   <ul>
