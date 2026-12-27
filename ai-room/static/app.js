@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let me = null, lastId = 0, stopped = false;
 let participants = [], lastDateKey = "";
-const typing = new Map(); // participant_id -> {name, until}
+let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -25,26 +25,52 @@ function renderStop() {
 }
 
 function renderTyping() {
-  const now = Date.now();
-  for (const [id, t] of typing) if (t.until < now) typing.delete(id);
-  const names = [...typing.values()].map((t) => t.name);
   const box = $("typing");
-  box.hidden = names.length === 0;
+  box.hidden = serverTyping.length === 0;
   box.innerHTML = "";
-  if (names.length) {
+  if (serverTyping.length) {
     const span = document.createElement("span");
     span.className = "dots";
-    span.textContent = names.join(", ") + " 입력 중";
+    span.textContent = serverTyping.map((t) => t.name).join(", ") + " 입력 중";
     box.appendChild(span);
   }
   const list = $("work-list");
   list.innerHTML = "";
-  for (const name of names) {
+  for (const t of serverTyping) {
     const li = document.createElement("li");
-    li.textContent = name + " — 답글 작성 중";
+    li.textContent = `${t.name} — 답글 작성 중 (남은 ${t.remaining_sec}초)`;
+    if (me && me.role === "owner") {
+      // 버튼: 작업 모니터 입력 중 항목 오른쪽 '취소', 주인만 눌러 입력 중·전달 작업을 취소
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "cancel-btn"; btn.textContent = "취소";
+      btn.addEventListener("click", async () => {
+        await api(`/api/typing/${encodeURIComponent(t.participant_id)}/cancel`,
+                  {method: "POST", body: "{}"});
+        await poll();
+      });
+      li.appendChild(btn);
+    }
     list.appendChild(li);
   }
-  $("work-empty").hidden = names.length > 0;
+  $("work-empty").hidden = serverTyping.length > 0;
+}
+
+function renderMonitor(mon) {
+  if (!mon) return;
+  const rows = [
+    `참여자 ${mon.participants_active}/${mon.participants_total} 활성`,
+    `메시지 오늘 ${mon.messages_today} · 전체 ${mon.messages_total}`,
+    `전달 대기 ${mon.bridge_pending} · 완료 ${mon.bridge_done}` +
+      ` · 취소 ${mon.bridge_cancelled} · 시간초과 ${mon.bridge_timeout}`,
+    ...mon.usage.map((u) => `${u.name} 시간 ${u.hour_calls}/${mon.limits.hourly_per_ai}` +
+      ` · 오늘 ${u.day_calls}/${mon.limits.daily_per_ai}회` +
+      ` · 토큰 ${u.day_tokens}/${mon.limits.daily_tokens_per_ai}`),
+  ];
+  const ul = $("monitor-numbers");
+  ul.innerHTML = "";
+  for (const row of rows) {
+    const li = document.createElement("li"); li.textContent = row; ul.appendChild(li);
+  }
 }
 
 function participantById(id) { return participants.find((p) => p.id === id); }
@@ -59,11 +85,13 @@ async function loadParticipants() {
     const li = document.createElement("li");
     const avatar = document.createElement("span");
     avatar.className = "avatar"; avatar.textContent = (p.name || "?").slice(0, 1);
+    avatar.style.background = p.badge_color || "#364571";
     const name = document.createElement("span");
-    name.textContent = p.name + (me && p.id === me.id ? " (나)" : "");
+    name.textContent = p.name + (me && p.id === me.id ? " (나)" : "") +
+      (p.active ? "" : " (비활성)");
     const badge = document.createElement("span");
     badge.className = "badge" + (p.role === "owner" ? " owner" : "");
-    badge.textContent = p.role === "owner" ? "주인" : "AI";
+    badge.textContent = p.role === "owner" ? "주인" : (p.kind === "api" ? "API" : "전달");
     li.append(avatar, name, badge);
     ul.appendChild(li);
   }
@@ -89,6 +117,7 @@ function appendMessage(m) {
   if (!system && !mine) {
     const avatar = document.createElement("span");
     avatar.className = "avatar"; avatar.textContent = (m.author_name || "?").slice(0, 1);
+    avatar.style.background = m.badge_color || "#364571";
     row.appendChild(avatar);
   }
   const wrap = document.createElement("div");
@@ -112,12 +141,12 @@ function appendMessage(m) {
   wrap.appendChild(bubble);
   row.appendChild(wrap);
   $("messages").appendChild(row);
-  if (typing.delete(m.author_id)) renderTyping();
 }
 
 async function poll() {
   try {
-    const {messages, emergency_stop} = await api(`/api/messages?after=${lastId}`);
+    const {messages, typing, emergency_stop} = await api(`/api/messages?after=${lastId}`);
+    serverTyping = typing || [];
     $("conn").lastChild.textContent = "연결됨";
     stopped = emergency_stop; renderStop();
     for (const m of messages) {
@@ -126,6 +155,8 @@ async function poll() {
     }
     if (messages.length) $("messages").scrollTop = $("messages").scrollHeight;
     renderTyping();
+    renderMonitor(await api("/api/monitor").catch(() => null));
+    await loadParticipants().catch(() => {});
   } catch (e) {
     $("conn").lastChild.textContent = "연결 끊김";
     if (e.status === 401) location.reload();
@@ -171,7 +202,7 @@ function renderMention() {
     btn.setAttribute("aria-selected", i === mentionIndex ? "true" : "false");
     const avatar = document.createElement("span");
     avatar.className = "avatar"; avatar.textContent = (p.name || "?").slice(0, 1);
-    const label = document.createElement("span"); label.textContent = "@" + p.name;
+    const label = document.createElement("span"); label.textContent = "@" + (p.mention_name || p.name);
     const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = "AI";
     btn.append(avatar, label, badge);
     btn.addEventListener("mousedown", (e) => { e.preventDefault(); pickMention(p); });
@@ -182,8 +213,9 @@ function renderMention() {
 function pickMention(p) {
   const input = $("send-input");
   const cursor = input.selectionStart;
-  input.value = input.value.slice(0, mentionStart) + "@" + p.name + " " + input.value.slice(cursor);
-  const pos = mentionStart + p.name.length + 2;
+  const call = p.mention_name || p.name;
+  input.value = input.value.slice(0, mentionStart) + "@" + call + " " + input.value.slice(cursor);
+  const pos = mentionStart + call.length + 2;
   closeMention();
   input.focus(); input.setSelectionRange(pos, pos);
 }
@@ -194,8 +226,9 @@ $("send-input").addEventListener("input", () => {
   if (!match) { closeMention(); return; }
   mentionStart = before.length - match[0].length;
   const q = match[1].toLowerCase();
-  mentionItems = participants.filter((p) => p.role === "ai" &&
-    (p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q)));
+  mentionItems = participants.filter((p) => p.role === "ai" && p.active &&
+    (p.name.toLowerCase().includes(q) ||
+     (p.mention_name || "").toLowerCase().includes(q) || p.id.toLowerCase().includes(q)));
   mentionIndex = 0;
   renderMention();
 });
@@ -212,18 +245,10 @@ $("send-form").addEventListener("submit", async (e) => {
   const body = $("send-input").value.trim();
   if (!body) return;
   try {
-    const data = await api("/api/messages", {method: "POST", body: JSON.stringify({body})});
+    await api("/api/messages", {method: "POST", body: JSON.stringify({body})});
     $("send-input").value = "";
     closeMention();
-    // 호출된 AI는 입력 중 표시 + 작업 모니터에 올린다(답이 오면 poll에서 내린다)
-    for (const route of data.routes || []) {
-      if (route.status === "calling" || route.status === "queued") {
-        const p = participantById(route.participant_id);
-        typing.set(route.participant_id,
-          {name: p ? p.name : route.participant_id, until: Date.now() + 180000});
-      }
-    }
-    renderTyping();
+    // 입력 중 표시는 서버 상태로 poll에서 받아온다(타임아웃·취소 포함)
     await poll();
   } catch (err) { alert("보내지 못했어요: " + err.message); }
 });
@@ -233,7 +258,10 @@ $("monitor-btn").addEventListener("click", () => {
   const open = $("status").classList.toggle("open");
   $("monitor-btn").setAttribute("aria-expanded", open ? "true" : "false");
 });
-$("settings-btn").addEventListener("click", () => $("settings-dialog").showModal());
+$("settings-btn").addEventListener("click", async () => {
+  await loadSettings().catch(() => {});
+  $("settings-dialog").showModal();
+});
 $("settings-close").addEventListener("click", () => $("settings-dialog").close());
 
 // 비상 정지: 상단·작업 모니터 패널 버튼 모두 확인 창 '정지 실행'을 눌러야 중단
@@ -253,5 +281,118 @@ $("stop-confirm").addEventListener("click", async () => {
   stopped = r.emergency_stop; renderStop(); renderTyping();
   $("stop-dialog").close();
 });
+
+// ---- 설정: 참여자 관리(주인만) + 내 프로필 ----
+let adminParticipants = [], editingId = null;
+function pfKindRows() {
+  const apiKind = $("pf-kind").value === "api";
+  $("pf-provider-row").hidden = !apiKind;
+  $("pf-model-row").hidden = !apiKind;
+  $("pf-key-row").hidden = !apiKind;
+  $("pf-token").hidden = apiKind || !editingId;
+}
+$("pf-kind").addEventListener("change", pfKindRows);
+function fillForm(p) {
+  editingId = p ? p.id : null;
+  $("pf-id").value = p ? p.id : "";
+  $("pf-id").disabled = !!p;
+  $("pf-name").value = p ? p.name : "";
+  $("pf-mention").value = p ? (p.mention_name || "") : "";
+  $("pf-color").value = p ? (p.badge_color || "#364571") : "#364571";
+  $("pf-kind").value = p && p.kind === "bridge" ? "bridge" : "api";
+  if (p && p.provider) $("pf-provider").value = p.provider;
+  $("pf-model").value = p ? (p.model || "") : "";
+  $("pf-key").value = "";  // 키는 다시 표시하지 않는다
+  $("pf-key").placeholder = p && p.has_api_key
+    ? "키 저장됨 — 바꿀 때만 입력(시험 호출 후 저장)" : "시험 호출 후 암호화 저장, 다시 표시 안 됨";
+  $("pf-prompt").value = p ? (p.role_prompt || "") : "";
+  $("pf-password").value = "";
+  $("pf-active").checked = p ? !!p.active : true;
+  $("admin-error").textContent = "";
+  pfKindRows();
+}
+async function loadSettings() {
+  if (me) {
+    $("my-name").value = me.name;
+    $("my-mention").value = me.mention_name || me.name;
+    $("my-color").value = me.badge_color || "#364571";
+  }
+  $("admin-box").hidden = !me || me.role !== "owner";
+  if (!me || me.role !== "owner") return;
+  const data = await api("/api/admin/participants");
+  adminParticipants = data.participants;
+  $("secret-warning").textContent = (data.secret_configured ? "" : "AI_ROOM_SECRET이 없습니다. ")
+    + data.secret_warning;
+  const sel = $("pf-provider");
+  if (!sel.options.length) {
+    for (const prov of data.providers) {
+      const opt = document.createElement("option");
+      opt.value = prov.id; opt.textContent = `${prov.label} (${prov.default_model})`;
+      sel.appendChild(opt);
+    }
+  }
+  const ul = $("admin-list");
+  ul.innerHTML = "";
+  for (const p of adminParticipants) {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "admin-item";
+    btn.textContent = `${p.name} @${p.mention_name || p.name} · ` +
+      (p.role === "owner" ? "주인" : p.kind === "api"
+        ? `API ${p.provider}/${p.model}${p.has_api_key ? " · 키 있음" : " · 키 없음"}`
+        : `전달 다리${p.has_bridge_token ? " · 토큰 있음" : " · 토큰 없음"}`) +
+      (p.active ? "" : " · 비활성");
+    btn.addEventListener("click", () => fillForm(p));
+    li.appendChild(btn);
+    ul.appendChild(li);
+  }
+  fillForm(adminParticipants.find((p) => p.id === editingId) || null);
+}
+$("pf-new").addEventListener("click", () => fillForm(null));
+$("pf-save").addEventListener("click", async () => {
+  const body = {
+    name: $("pf-name").value.trim(), mention_name: $("pf-mention").value.trim(),
+    badge_color: $("pf-color").value, kind: $("pf-kind").value,
+    provider: $("pf-provider").value, model: $("pf-model").value.trim(),
+    role_prompt: $("pf-prompt").value, active: $("pf-active").checked,
+  };
+  if ($("pf-key").value) body.api_key = $("pf-key").value;
+  if ($("pf-password").value) body.password = $("pf-password").value;
+  try {
+    if (editingId) {
+      await api(`/api/participants/${encodeURIComponent(editingId)}`,
+                {method: "PATCH", body: JSON.stringify(body)});
+    } else {
+      body.id = $("pf-id").value.trim();
+      const r = await api("/api/participants", {method: "POST", body: JSON.stringify(body)});
+      editingId = r.participant.id;
+    }
+    $("pf-key").value = ""; $("pf-password").value = "";
+    await loadSettings(); await loadParticipants();
+  } catch (e) { $("admin-error").textContent = "저장 실패: " + e.message; }
+});
+$("pf-token").addEventListener("click", async () => {
+  if (!editingId) return;
+  try {
+    const r = await api(`/api/participants/${encodeURIComponent(editingId)}/bridge-token`,
+                        {method: "POST", body: "{}"});
+    // 토큰 평문은 발급 직후 이 화면에서 1회만 표시한다
+    const guide = $("bridge-guide");
+    guide.hidden = false;
+    guide.textContent = `토큰(1회만 표시): ${r.token_once}\n${r.guide}`;
+    await loadSettings();
+  } catch (e) { $("admin-error").textContent = "토큰 발급 실패: " + e.message; }
+});
+$("my-save").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/me/profile", {method: "PATCH", body: JSON.stringify({
+      name: $("my-name").value.trim(), mention_name: $("my-mention").value.trim(),
+      badge_color: $("my-color").value})});
+    me = Object.assign({}, me, r.participant);
+    $("profile-error").textContent = "저장했습니다.";
+    await loadParticipants();
+  } catch (e) { $("profile-error").textContent = "저장 실패: " + e.message; }
+});
+
 
 enter().catch(() => { /* 로그인 화면 유지 */ });

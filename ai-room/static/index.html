@@ -54,8 +54,8 @@
       <p id="work-empty">지금 맡은 일이 없어요.</p>
     </div>
     <div class="monitor-card">
-      <p class="monitor-label">전달 창구</p>
-      <p>뮤즈들에게는 팀장뮤즈 한 창구로만 전달해요.</p>
+      <p class="monitor-label">실수치</p>
+      <ul id="monitor-numbers"></ul>
     </div>
     <!-- 버튼: 작업 모니터 패널 아래 빨간 '비상 정지'(정지 중에는 같은 자리 '재개'),
          주인 계정만 실행 가능, 누르면 확인 창이 뜨고 '정지 실행'을 눌러야 중단 -->
@@ -74,13 +74,54 @@
   </form>
 </div>
 
-<!-- 설정 창: 내부 개발 메모는 메인 화면이 아니라 여기에 둔다 -->
+<!-- 설정 창: 참여자 관리(주인만)와 내부 개발 메모는 메인 화면이 아니라 여기에 둔다 -->
 <dialog id="settings-dialog" aria-label="설정">
   <h2>설정</h2>
+  <section id="admin-box" hidden>
+    <h3>참여자 관리</h3>
+    <p id="secret-warning" role="alert"></p>
+    <ul id="admin-list"></ul>
+    <div class="admin-form">
+      <label>아이디 <input id="pf-id" placeholder="영문 소문자·숫자·-·_"></label>
+      <label>표시명 <input id="pf-name" placeholder="예: 지피티"></label>
+      <label>@호출명 <input id="pf-mention" placeholder="비우면 표시명과 같음"></label>
+      <label>배지색 <input id="pf-color" type="color" value="#364571"></label>
+      <label>종류
+        <select id="pf-kind">
+          <option value="api">API 직접 호출</option>
+          <option value="bridge">전달 다리</option>
+        </select>
+      </label>
+      <label id="pf-provider-row">제공자 <select id="pf-provider"></select></label>
+      <label id="pf-model-row">모델 <input id="pf-model" placeholder="비우면 제공자 기본 모델"></label>
+      <label id="pf-key-row">API 키 <input id="pf-key" type="password" autocomplete="off"
+        placeholder="시험 호출 후 암호화 저장, 다시 표시 안 됨"></label>
+      <label>역할 프롬프트 <textarea id="pf-prompt" rows="3"></textarea></label>
+      <label>로그인 비밀번호 <input id="pf-password" type="password" autocomplete="new-password"
+        placeholder="바꿀 때만 입력"></label>
+      <label class="check"><input id="pf-active" type="checkbox" checked> 활성</label>
+    </div>
+    <p id="admin-error" role="alert"></p>
+    <pre id="bridge-guide" hidden></pre>
+    <!-- 버튼: 설정 창 '참여자 저장', 입력값으로 새 참여자 추가 또는 선택한 참여자 수정 -->
+    <button id="pf-save" type="button">참여자 저장</button>
+    <!-- 버튼: 설정 창 '새로 입력', 입력칸을 비워 새 참여자 추가 상태로 되돌린다 -->
+    <button id="pf-new" type="button">새로 입력</button>
+    <!-- 버튼: 설정 창 '전달 토큰 발급', 선택한 전달 다리 참여자 토큰을 새로 발급해 1회만 표시 -->
+    <button id="pf-token" type="button">전달 토큰 발급</button>
+  </section>
+  <section id="profile-box">
+    <h3>내 프로필</h3>
+    <label>표시명 <input id="my-name"></label>
+    <label>@호출명 <input id="my-mention"></label>
+    <label>배지색 <input id="my-color" type="color" value="#364571"></label>
+    <!-- 버튼: 설정 창 '내 프로필 저장', 내 이름·호출명·배지색을 바꾼다 -->
+    <button id="my-save" type="button">내 프로필 저장</button>
+    <p id="profile-error" role="alert"></p>
+  </section>
   <h3>내부 개발 메모</h3>
   <ul>
     <li>피클 AI 상시 폴링 금지(0토큰 감시 스크립트만 허용)</li>
-    <li>뮤즈 전달은 팀장뮤즈 단일 창구로만 한다.</li>
     <li>호출 상한은 서버 설정 파일에서 읽는다.</li>
     <li>잡담은 30일 지나면 자동으로 지운다.</li>
   </ul>

@@ -1,21 +1,29 @@
-"""ai-room MVP: SQLite + 개인별 비밀번호 로그인 + PWA 화면. 표준 라이브러리만 사용.
+"""ai-room: SQLite + 개인별 비밀번호 로그인 + PWA 화면.
 
+0.4.0 1단계: 참여자를 DB participants 테이블로 이전(id, 표시명, @호출명,
+배지색, kind=api/bridge, provider, model, 역할 프롬프트, 활성).
+API 키는 DB에 Fernet 암호화 저장(마스터키 .env AI_ROOM_SECRET, 분실·변경 시
+복호화 불가하므로 .env 백업 필수), 화면 재노출·Git 금지, 시험 호출 후 저장.
+전달 다리 토큰은 해시만 저장하고 평문은 발급 직후 1회만 보여준다.
+마이그레이션 전 기존 DB 백업 1부를 만들고 기존 참여자·대화를 무손실 유지한다.
 피클 AI 상시 폴링 금지(0토큰 감시 스크립트만 허용) — 이 서버는 피클을 폴링하지 않는다.
-참여자 목록은 서버 설정 파일에서 불러온다(이름 하드코딩 금지 M01).
 상한값은 설정 파일의 limits에서 읽는다(코드 하드코딩 금지).
 """
-import argparse, hashlib, hmac, json, os, re, secrets, sqlite3, sys, threading, time
+import argparse, hashlib, hmac, json, os, re, secrets, shutil, sqlite3, sys, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, unquote
 
 from safety_limits import Safety, load_config
-from gateway import GeminiClient, GeminiError, parse_mentions
+from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
+                     decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
+SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
+                  ".env를 반드시 백업하세요.")
 
 
 def hash_password(password, salt=None):
@@ -35,16 +43,38 @@ def verify_password(password, stored):
         return False
 
 
+def public_participant(p, admin=False):
+    """화면에 내보낼 참여자 정보. 키·토큰·비밀번호 해시는 절대 싣지 않는다."""
+    out = {"id": p["id"], "name": p["name"], "mention_name": p.get("mention_name") or p["name"],
+           "badge_color": p.get("badge_color") or "#364571", "role": p.get("role"),
+           "kind": p.get("kind"), "active": bool(p.get("active", True))}
+    if admin:
+        out.update({"provider": p.get("provider"), "model": p.get("model"),
+                    "role_prompt": p.get("role_prompt") or "",
+                    "has_api_key": bool(p.get("api_key_enc")),
+                    "has_bridge_token": bool(p.get("bridge_token_hash"))})
+    return out
+
+
 class Room:
-    def __init__(self, config_path, db_path, gemini=None):
+    def __init__(self, config_path, db_path, gemini=None, api_client=None, secret=None):
         self.config_path = config_path
         self.db_path = db_path
+        self.secret = secret if secret is not None else os.environ.get("AI_ROOM_SECRET", "")
+        self.api_client = api_client or ApiClient()
+        self.gemini = gemini  # 시험·호환용 주입. 없으면 ApiClient로 Gemini를 부른다.
+        self._typing = {}       # participant_id -> {"started": ts, "expires": ts}
+        self._cancel = {}       # participant_id -> threading.Event
+        self._lock = threading.Lock()
+        self.started_at = time.time()
+        self.migration_backup = None
         self.reload_config()
         self.safety = Safety(self.limits)
         self._init_db()
+        self._seed_participants()
+        self._refresh_participants()
         self.purge_old_messages()  # 앱 시작 시 30일 지난 잡담 실제 삭제
         self.safety.emergency_stop = self._get_state("emergency_stop") == "1"
-        self.gemini = gemini or GeminiClient(model=self.gemini_model)
 
     def reload_config(self):
         cfg = {}
@@ -53,10 +83,10 @@ class Room:
                 cfg = json.load(f)
         self.room_name = cfg.get("room_name", "AI 단톡방")
         self.gemini_model = cfg.get("gemini_model")
-        # 참여자: 서버 설정에서만 불러온다(M01). 형식: id, name, role(owner|ai), password_hash
-        self.participants = {p["id"]: p for p in cfg.get("participants", [])}
+        self.typing_timeout_sec = int(cfg.get("typing_timeout_sec", 180))
+        # 설정 파일 참여자는 첫 마이그레이션 때 DB로 옮기는 씨앗으로만 쓴다.
+        self._config_participants = cfg.get("participants", [])
         limits = dict(cfg.get("limits", {}))
-        # 상한 기본값은 safety_limits.DEFAULT_CONFIG, 설정 파일 값이 덮어쓴다.
         merged = load_config()
         merged.update(limits)
         self.limits = merged
@@ -66,8 +96,31 @@ class Room:
         conn.row_factory = sqlite3.Row
         return conn
 
+    def _backup_before_migration(self):
+        """participants 테이블이 없는 기존 DB면 마이그레이션 전에 백업 1부를 만든다."""
+        p = Path(self.db_path)
+        if not p.exists() or p.stat().st_size == 0:
+            return
+        try:
+            with sqlite3.connect(f"file:{p}?mode=ro", uri=True) as c:
+                tables = {r[0] for r in c.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'")}
+        except sqlite3.Error:
+            return
+        if "participants" in tables or not tables:
+            return
+        stamp = time.strftime("%Y%m%d%H%M%S")
+        dest = p.with_name(f"{p.name}.bak-{stamp}")
+        n = 1
+        while dest.exists():
+            dest = p.with_name(f"{p.name}.bak-{stamp}-{n}")
+            n += 1
+        shutil.copy2(p, dest)
+        self.migration_backup = str(dest)
+
     def _init_db(self):
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._backup_before_migration()
         with self._db() as c:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS messages(
@@ -82,7 +135,63 @@ class Room:
               participant_id TEXT NOT NULL, message_id INTEGER NOT NULL,
               prompt TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
               created REAL NOT NULL, done REAL);
+            CREATE TABLE IF NOT EXISTS participants(
+              id TEXT PRIMARY KEY, name TEXT NOT NULL, mention_name TEXT NOT NULL,
+              badge_color TEXT NOT NULL DEFAULT '#364571',
+              role TEXT NOT NULL DEFAULT 'ai', kind TEXT NOT NULL DEFAULT 'bridge',
+              provider TEXT, model TEXT, role_prompt TEXT NOT NULL DEFAULT '',
+              active INTEGER NOT NULL DEFAULT 1,
+              password_hash TEXT NOT NULL DEFAULT '',
+              api_key_enc TEXT, bridge_token_hash TEXT,
+              created REAL NOT NULL, updated REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS usage_events(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              participant_id TEXT NOT NULL, tokens INTEGER NOT NULL DEFAULT 0,
+              ts REAL NOT NULL);
             """)
+
+    def _seed_participants(self):
+        """DB가 비어 있으면 설정 파일 참여자를 무손실로 옮긴다(기존 4명·히스토리 유지)."""
+        with self._db() as c:
+            if c.execute("SELECT COUNT(*) FROM participants").fetchone()[0]:
+                return
+            now = time.time()
+            for i, p in enumerate(self._config_participants):
+                role = p.get("role", "ai")
+                kind = p.get("kind", "bridge")
+                provider = model = None
+                if role == "owner":
+                    kind = "owner"
+                elif kind == "gemini":  # 0.3.0 형식 -> api형으로 이전
+                    kind, provider = "api", "gemini"
+                    model = p.get("model") or self.gemini_model or PROVIDERS["gemini"]["default_model"]
+                elif kind == "api":
+                    provider = p.get("provider") or "gemini"
+                    model = p.get("model") or PROVIDERS.get(provider, {}).get("default_model")
+                api_key_enc = None
+                # 기존 .env Gemini 키가 있고 마스터키가 있으면 암호화해 DB로 옮긴다.
+                if provider == "gemini" and self.secret and os.environ.get("GEMINI_API_KEY"):
+                    try:
+                        api_key_enc = encrypt_api_key(self.secret, os.environ["GEMINI_API_KEY"])
+                    except ApiError:
+                        api_key_enc = None
+                c.execute(
+                    "INSERT OR IGNORE INTO participants(id,name,mention_name,badge_color,role,"
+                    "kind,provider,model,role_prompt,active,password_hash,api_key_enc,created,updated)"
+                    " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (p["id"], p.get("name", p["id"]), p.get("mention_name") or p.get("name", p["id"]),
+                     p.get("badge_color") or "#364571", role, kind, provider, model,
+                     p.get("role_prompt", ""), 1 if p.get("active", True) else 0,
+                     p.get("password_hash", ""), api_key_enc, now + i * 0.001, now))
+
+    def _refresh_participants(self):
+        with self._db() as c:
+            rows = c.execute("SELECT * FROM participants ORDER BY role != 'owner', created, id").fetchall()
+        self.participants = {}
+        for r in rows:
+            p = dict(r)
+            p["active"] = bool(p["active"])
+            self.participants[p["id"]] = p
 
     def _get_state(self, key):
         with self._db() as c:
@@ -97,7 +206,8 @@ class Room:
     # ---- 인증 ----
     def login(self, user_id, password):
         user = self.participants.get(user_id)
-        if not user or not verify_password(password, user.get("password_hash", "")):
+        if not user or not user.get("active", True) \
+                or not verify_password(password, user.get("password_hash", "")):
             return None
         token = secrets.token_urlsafe(32)
         th = hashlib.sha256(token.encode()).hexdigest()
@@ -113,13 +223,153 @@ class Room:
             row = c.execute("SELECT user_id, expires FROM sessions WHERE token_hash=?", (th,)).fetchone()
         if not row or row["expires"] < time.time():
             return None
-        return self.participants.get(row["user_id"])
+        user = self.participants.get(row["user_id"])
+        return user if user and user.get("active", True) else None
 
     def logout(self, token):
         if token:
             th = hashlib.sha256(token.encode()).hexdigest()
             with self._db() as c:
                 c.execute("DELETE FROM sessions WHERE token_hash=?", (th,))
+
+    def participant_for_bridge_token(self, token):
+        """전달 다리 토큰(해시 대조)으로 참여자를 찾는다. 평문은 저장하지 않는다."""
+        if not token:
+            return None
+        th = hashlib.sha256(token.encode()).hexdigest()
+        for p in self.participants.values():
+            if p.get("bridge_token_hash") and hmac.compare_digest(p["bridge_token_hash"], th) \
+                    and p.get("active", True):
+                return p
+        return None
+
+    # ---- 참여자 관리 (주인만) ----
+    def _validate_participant(self, data, existing=None):
+        p = dict(existing or {})
+        for key in ("name", "mention_name", "badge_color", "kind", "provider",
+                    "model", "role_prompt"):
+            if key in data and data[key] is not None:
+                p[key] = str(data[key]).strip()
+        if "active" in data:
+            p["active"] = bool(data["active"])
+        if not p.get("name"):
+            raise ValueError("name_required")
+        p["mention_name"] = p.get("mention_name") or p["name"]
+        if re.search(r"[\s@]", p["mention_name"]):
+            raise ValueError("bad_mention_name")
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", p.get("badge_color") or "#364571"):
+            raise ValueError("bad_badge_color")
+        if p.get("role") != "owner":
+            if p.get("kind") not in ("api", "bridge"):
+                raise ValueError("bad_kind")
+            if p["kind"] == "api":
+                if p.get("provider") not in PROVIDERS:
+                    raise ValueError("bad_provider")
+                p["model"] = p.get("model") or PROVIDERS[p["provider"]]["default_model"]
+            else:
+                p["provider"] = p.get("provider") or None
+                p["model"] = p.get("model") or None
+        # 호출명 중복 금지(자기 자신 제외)
+        for other in self.participants.values():
+            if other["id"] != p.get("id") and \
+                    (other.get("mention_name") or other["name"]) == p["mention_name"]:
+                raise ValueError("mention_name_taken")
+        return p
+
+    def _save_api_key(self, participant, plain_key):
+        """시험 호출에 성공한 키만 Fernet 암호화해 저장한다."""
+        if not self.secret:
+            raise ValueError("secret_missing")
+        try:
+            self.api_client.test(participant["provider"], participant.get("model"), plain_key)
+        except ApiError as e:
+            raise ValueError(f"api_key_test_failed:{e}") from None
+        try:
+            return encrypt_api_key(self.secret, plain_key)
+        except ApiError as e:
+            raise ValueError(str(e)) from None
+
+    def create_participant(self, data):
+        pid = str(data.get("id", "")).strip()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", pid):
+            raise ValueError("bad_id")
+        if pid in self.participants:
+            raise ValueError("id_taken")
+        p = self._validate_participant(data, {"id": pid, "role": "ai", "active": True,
+                                              "badge_color": "#364571", "role_prompt": ""})
+        api_key_enc = None
+        if data.get("api_key"):
+            if p["kind"] != "api":
+                raise ValueError("api_key_for_api_only")
+            api_key_enc = self._save_api_key(p, str(data["api_key"]))
+        password_hash = hash_password(str(data["password"])) if data.get("password") else ""
+        now = time.time()
+        with self._db() as c:
+            c.execute(
+                "INSERT INTO participants(id,name,mention_name,badge_color,role,kind,provider,"
+                "model,role_prompt,active,password_hash,api_key_enc,created,updated)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (pid, p["name"], p["mention_name"], p["badge_color"], "ai", p["kind"],
+                 p.get("provider"), p.get("model"), p.get("role_prompt", ""),
+                 1 if p.get("active", True) else 0, password_hash, api_key_enc, now, now))
+        self._refresh_participants()
+        return public_participant(self.participants[pid], admin=True)
+
+    def update_participant(self, pid, data):
+        existing = self.participants.get(pid)
+        if not existing:
+            raise ValueError("unknown_participant")
+        p = self._validate_participant(data, existing)
+        api_key_enc = existing.get("api_key_enc")
+        if data.get("clear_api_key"):
+            api_key_enc = None
+        if data.get("api_key"):
+            if p.get("kind") != "api":
+                raise ValueError("api_key_for_api_only")
+            api_key_enc = self._save_api_key(p, str(data["api_key"]))
+        password_hash = existing.get("password_hash", "")
+        if data.get("password"):
+            password_hash = hash_password(str(data["password"]))
+        with self._db() as c:
+            c.execute(
+                "UPDATE participants SET name=?,mention_name=?,badge_color=?,kind=?,provider=?,"
+                "model=?,role_prompt=?,active=?,password_hash=?,api_key_enc=?,updated=? WHERE id=?",
+                (p["name"], p["mention_name"], p["badge_color"], p["kind"], p.get("provider"),
+                 p.get("model"), p.get("role_prompt", ""), 1 if p.get("active", True) else 0,
+                 password_hash, api_key_enc, time.time(), pid))
+        self._refresh_participants()
+        return public_participant(self.participants[pid], admin=True)
+
+    def update_own_profile(self, user, data):
+        """본인 이름·프로필(표시명, @호출명, 배지색) 변경."""
+        allowed = {k: data[k] for k in ("name", "mention_name", "badge_color") if k in data}
+        if not allowed:
+            raise ValueError("nothing_to_update")
+        return self.update_participant(user["id"], allowed)
+
+    def bridge_guide(self, participant):
+        return (
+            f"전달 다리 안내 ({participant['name']}, @{participant.get('mention_name') or participant['name']})\n"
+            "1. 작업 조회: GET /api/bridge/tasks  (헤더 X-Bridge-Token: 발급 토큰)\n"
+            "2. 답 게시: POST /api/bridge/tasks/<작업번호>/reply  "
+            "본문 {\"body\": \"답 내용\"}  (같은 헤더)\n"
+            "토큰 평문은 발급 직후 1회만 표시됩니다. 잃으면 새로 발급하세요(기존 토큰은 무효).")
+
+    def rotate_bridge_token(self, pid):
+        """토큰을 새로 발급한다. 평문은 이 응답에서 1회만, DB에는 해시만 남는다."""
+        p = self.participants.get(pid)
+        if not p:
+            raise ValueError("unknown_participant")
+        if p.get("kind") != "bridge":
+            raise ValueError("bridge_only")
+        token = secrets.token_urlsafe(32)
+        th = hashlib.sha256(token.encode()).hexdigest()
+        with self._db() as c:
+            c.execute("UPDATE participants SET bridge_token_hash=?,updated=? WHERE id=?",
+                      (th, time.time(), pid))
+        self._refresh_participants()
+        return {"participant_id": pid, "token_once": token,
+                "guide": self.bridge_guide(self.participants[pid])}
 
     # ---- 메시지 ----
     def post_message(self, user, body, tokens=0):
@@ -133,6 +383,9 @@ class Room:
             if not ok:
                 return None, reason
             self.safety.record_call(user["id"], tokens)
+            with self._db() as c:
+                c.execute("INSERT INTO usage_events(participant_id,tokens,ts) VALUES(?,?,?)",
+                          (user["id"], int(tokens or 0), time.time()))
         with self._db() as c:
             cur = c.execute("INSERT INTO messages(author_id,body,kind,ts) VALUES(?,?,?,?)",
                             (user["id"], body, "chat", time.time()))
@@ -148,6 +401,7 @@ class Room:
         author = self.participants.get(row["author_id"], {})
         return {"id": row["id"], "author_id": row["author_id"],
                 "author_name": author.get("name", row["author_id"]),
+                "badge_color": author.get("badge_color") or "#364571",
                 "body": row["body"], "kind": row["kind"], "ts": row["ts"]}
 
     def purge_old_messages(self, now=None):
@@ -164,23 +418,136 @@ class Room:
                              (after, limit)).fetchall()
         return [self._row(r) for r in rows]
 
-    # ---- @멘션 라우팅 / 게이트웨이 ----
-    def _prompt_for(self, participant):
-        recent = self.messages_after(0)[-20:]
-        lines = [f"{m['author_name']}: {m['body']}" for m in recent]
-        return (f"당신은 AI 단톡방 참여자 '{participant['name']}'입니다. "
-                f"아래 대화에 한국어로 간결히 답하세요.\n\n" + "\n".join(lines))
+    # ---- 입력 중 표시: 타임아웃·취소 ----
+    def _start_typing(self, pid):
+        now = time.time()
+        event = threading.Event()
+        with self._lock:
+            self._typing[pid] = {"started": now, "expires": now + self.typing_timeout_sec}
+            self._cancel[pid] = event
+        return event
 
-    def _run_gemini(self, participant):
+    def _stop_typing(self, pid):
+        with self._lock:
+            self._typing.pop(pid, None)
+            self._cancel.pop(pid, None)
+
+    def typing_list(self, now=None):
+        now = time.time() if now is None else now
+        expired = []
+        with self._lock:
+            for pid, t in list(self._typing.items()):
+                if t["expires"] <= now:
+                    expired.append(pid)
+                    del self._typing[pid]
+                    self._cancel.pop(pid, None)
+            current = dict(self._typing)
+        for pid in expired:  # 타임아웃된 전달 다리 작업도 함께 닫는다
+            with self._db() as c:
+                c.execute("UPDATE bridge_tasks SET status='timeout',done=? "
+                          "WHERE participant_id=? AND status='pending'", (now, pid))
+        return [{"participant_id": pid,
+                 "name": self.participants.get(pid, {}).get("name", pid),
+                 "started": t["started"], "expires": t["expires"],
+                 "remaining_sec": max(0, int(t["expires"] - now))}
+                for pid, t in sorted(current.items(), key=lambda kv: kv[1]["started"])]
+
+    def cancel_typing(self, pid):
+        """입력 중 취소: 표시를 내리고, 전달 작업은 취소, API 답은 게시하지 않는다."""
+        with self._lock:
+            event = self._cancel.get(pid)
+            existed = pid in self._typing
+            self._typing.pop(pid, None)
+        if event:
+            event.set()
+        with self._db() as c:
+            cur = c.execute("UPDATE bridge_tasks SET status='cancelled',done=? "
+                            "WHERE participant_id=? AND status='pending'", (time.time(), pid))
+        return existed or cur.rowcount > 0
+
+    # ---- 작업 모니터 실수치 ----
+    def monitor(self, now=None):
+        now = time.time() if now is None else now
+        lt = time.localtime(now)
+        day_start = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+        with self._db() as c:
+            msg_total = c.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+            msg_today = c.execute("SELECT COUNT(*) FROM messages WHERE ts>=?",
+                                  (day_start,)).fetchone()[0]
+            bridge = dict(c.execute(
+                "SELECT status,COUNT(*) FROM bridge_tasks GROUP BY status").fetchall())
+            usage = c.execute(
+                "SELECT participant_id,"
+                " SUM(CASE WHEN ts>=? THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN ts>=? THEN tokens ELSE 0 END),"
+                " SUM(CASE WHEN ts>=? THEN 1 ELSE 0 END) "
+                "FROM usage_events GROUP BY participant_id",
+                (now - 3600, day_start, day_start)).fetchall()
+        per_ai = {pid: {"hour_calls": int(h or 0), "day_tokens": int(t or 0),
+                        "day_calls": int(d or 0)} for pid, h, t, d in usage}
+        return {
+            "version": VERSION, "uptime_sec": int(now - self.started_at),
+            "emergency_stop": self.safety.emergency_stop,
+            "participants_active": sum(1 for p in self.participants.values() if p["active"]),
+            "participants_total": len(self.participants),
+            "messages_total": msg_total, "messages_today": msg_today,
+            "bridge_pending": bridge.get("pending", 0), "bridge_done": bridge.get("done", 0),
+            "bridge_cancelled": bridge.get("cancelled", 0),
+            "bridge_timeout": bridge.get("timeout", 0),
+            "typing": self.typing_list(now),
+            "limits": {k: self.limits[k] for k in
+                       ("hourly_per_ai", "daily_per_ai", "daily_tokens_per_ai")},
+            "usage": [{"participant_id": p["id"], "name": p["name"],
+                       **per_ai.get(p["id"], {"hour_calls": 0, "day_calls": 0, "day_tokens": 0})}
+                      for p in self.participants.values() if p.get("role") == "ai"],
+            "secret_configured": bool(self.secret), "secret_warning": SECRET_WARNING,
+        }
+
+    # ---- @멘션 라우팅 / 게이트웨이 ----
+    def _recent_lines(self):
+        recent = self.messages_after(0)[-20:]
+        return "\n".join(f"{m['author_name']}: {m['body']}" for m in recent)
+
+    def _system_prompt(self, participant):
+        return participant.get("role_prompt") or (
+            f"당신은 AI 단톡방 참여자 '{participant['name']}'입니다. "
+            "대화에 한국어로 간결히 답하세요.")
+
+    def _prompt_for(self, participant):
+        return f"{self._system_prompt(participant)}\n\n{self._recent_lines()}"
+
+    def _api_key_for(self, participant):
+        """DB 암호화 키를 복호화한다. 없으면 기존 .env Gemini 키로만 임시 대체."""
+        if participant.get("api_key_enc"):
+            return decrypt_api_key(self.secret, participant["api_key_enc"])
+        if participant.get("provider") == "gemini":
+            return os.environ.get("GEMINI_API_KEY", "")
+        return ""
+
+    def _run_api(self, participant, cancel_event=None):
+        pid = participant["id"]
         try:
-            text, tokens = self.gemini.generate(self._prompt_for(participant))
-        except GeminiError:
+            if self.gemini is not None and participant.get("provider") == "gemini":
+                text, tokens = self.gemini.generate(self._prompt_for(participant))
+            else:
+                text, tokens = self.api_client.generate(
+                    participant["provider"], participant.get("model"),
+                    self._api_key_for(participant),
+                    self._system_prompt(participant), self._recent_lines())
+        except ApiError:
+            self._stop_typing(pid)
             self._post_system(f"{participant['name']} 호출에 실패했습니다. 잠시 후 다시 불러 주세요.")
-            return {"participant_id": participant["id"], "status": "error"}
+            return {"participant_id": pid, "status": "error"}
+        if cancel_event is not None and cancel_event.is_set():
+            return {"participant_id": pid, "status": "cancelled"}
+        self._stop_typing(pid)
         msg, reason = self.post_message(participant, text, tokens=tokens)
         if not msg:
-            return {"participant_id": participant["id"], "status": "blocked", "reason": reason}
-        return {"participant_id": participant["id"], "status": "replied", "message_id": msg["id"]}
+            return {"participant_id": pid, "status": "blocked", "reason": reason}
+        return {"participant_id": pid, "status": "replied", "message_id": msg["id"]}
+
+    # 기존 이름 호환
+    _run_gemini = _run_api
 
     def _post_system(self, body):
         with self._db() as c:
@@ -201,19 +568,30 @@ class Room:
             if not ok:
                 routes.append({"participant_id": pid, "status": "blocked", "reason": reason})
                 continue
-            kind = participant.get("kind", "bridge")
-            if kind == "gemini":
-                if not self.gemini.configured:
-                    routes.append({"participant_id": pid, "status": "blocked",
-                                   "reason": "gemini_key_missing"})
-                elif sync:
-                    routes.append(self._run_gemini(participant))
+            if participant.get("kind") == "api":
+                if self.gemini is not None and participant.get("provider") == "gemini":
+                    configured = self.gemini.configured
                 else:
-                    threading.Thread(target=self._run_gemini, args=(participant,),
+                    try:
+                        configured = bool(self._api_key_for(participant))
+                    except ApiError as e:
+                        routes.append({"participant_id": pid, "status": "blocked",
+                                       "reason": str(e)})
+                        continue
+                if not configured:
+                    routes.append({"participant_id": pid, "status": "blocked",
+                                   "reason": f"{participant.get('provider')}_key_missing"})
+                elif sync:
+                    event = self._start_typing(pid)
+                    routes.append(self._run_api(participant, event))
+                else:
+                    event = self._start_typing(pid)
+                    threading.Thread(target=self._run_api, args=(participant, event),
                                      daemon=True).start()
                     routes.append({"participant_id": pid, "status": "calling"})
-            else:  # bridge: 팀장뮤즈 전달 다리 큐에 넣는다
+            else:  # bridge: 전달 다리 큐에 넣는다
                 task_id = self._enqueue_bridge(participant, message)
+                self._start_typing(pid)
                 routes.append({"participant_id": pid, "status": "queued", "task_id": task_id})
         return routes
 
@@ -230,18 +608,24 @@ class Room:
                 (participant["id"], message["id"], self._prompt_for(participant), time.time()))
             return cur.lastrowid
 
-    def bridge_tasks(self, status="pending"):
+    def bridge_tasks(self, status="pending", participant_id=None):
+        sql = "SELECT * FROM bridge_tasks WHERE status=?"
+        args = [status]
+        if participant_id:
+            sql += " AND participant_id=?"
+            args.append(participant_id)
         with self._db() as c:
-            rows = c.execute("SELECT * FROM bridge_tasks WHERE status=? ORDER BY id",
-                             (status,)).fetchall()
+            rows = c.execute(sql + " ORDER BY id", args).fetchall()
         return [dict(r) for r in rows]
 
-    def bridge_reply(self, task_id, body):
+    def bridge_reply(self, task_id, body, participant_id=None):
         """전달 다리로 받은 답을 해당 참여자 이름으로 게시한다(상한 검사 포함)."""
         with self._db() as c:
             row = c.execute("SELECT * FROM bridge_tasks WHERE id=?", (task_id,)).fetchone()
         if not row or row["status"] != "pending":
             return None, "task_not_pending"
+        if participant_id and row["participant_id"] != participant_id:
+            return None, "not_your_task"
         participant = self.participants.get(row["participant_id"])
         if not participant:
             return None, "unknown_participant"
@@ -251,6 +635,7 @@ class Room:
         with self._db() as c:
             c.execute("UPDATE bridge_tasks SET status='done', done=? WHERE id=?",
                       (time.time(), task_id))
+        self._stop_typing(participant["id"])
         return msg, "ok"
 
     # ---- 비상 정지 ----
@@ -297,6 +682,19 @@ def make_handler(room):
         def _user(self):
             return room.user_for_token(self._token())
 
+        def _bridge_scope(self, user):
+            """(허용 여부, participant_id 또는 None=주인 전체). 토큰은 자기 작업만."""
+            token = self.headers.get("X-Bridge-Token") or ""
+            auth = self.headers.get("Authorization", "")
+            if not token and auth.startswith("Bearer "):
+                token = auth[7:]
+            if token:
+                p = room.participant_for_bridge_token(token)
+                return (True, p["id"]) if p else (False, None)
+            if user and user.get("role") == "owner":
+                return True, None
+            return False, None
+
         def do_GET(self):
             u = urlparse(self.path)
             if u.path == "/healthz":
@@ -318,26 +716,48 @@ def make_handler(room):
                                   "application/manifest+json")
             if u.path == "/sw.js":
                 return self._send(200, (BASE / "static" / "sw.js").read_bytes(), "text/javascript")
+            if u.path == "/api/bridge/tasks":  # 토큰 또는 주인 세션
+                allowed, scope = self._bridge_scope(self._user())
+                if not allowed:
+                    return self._json(403, {"error": "bridge_token_or_owner_only"})
+                return self._json(200, {"tasks": room.bridge_tasks(participant_id=scope)})
             # 이하 로그인 필수
             user = self._user()
             if not user:
                 return self._json(401, {"error": "login_required"})
             if u.path == "/api/me":
-                return self._json(200, {"id": user["id"], "name": user["name"],
-                                        "role": user.get("role"), "room_name": room.room_name,
+                return self._json(200, {**public_participant(user),
+                                        "room_name": room.room_name,
                                         "emergency_stop": room.safety.emergency_stop})
             if u.path == "/api/participants":
                 return self._json(200, {"participants": [
-                    {"id": p["id"], "name": p["name"], "role": p.get("role")}
-                    for p in room.participants.values()]})
+                    public_participant(p) for p in room.participants.values()]})
+            if u.path == "/api/admin/participants":
+                if user.get("role") != "owner":
+                    return self._json(403, {"error": "owner_only"})
+                return self._json(200, {
+                    "participants": [public_participant(p, admin=True)
+                                     for p in room.participants.values()],
+                    "providers": [{"id": k, "label": v["label"],
+                                   "default_model": v["default_model"]}
+                                  for k, v in PROVIDERS.items()],
+                    "secret_configured": bool(room.secret),
+                    "secret_warning": SECRET_WARNING})
+            m = re.fullmatch(r"/api/participants/([^/]+)/bridge-guide", u.path)
+            if m:
+                if user.get("role") != "owner":
+                    return self._json(403, {"error": "owner_only"})
+                p = room.participants.get(unquote(m.group(1)))
+                if not p:
+                    return self._json(404, {"error": "unknown_participant"})
+                return self._json(200, {"guide": room.bridge_guide(p)})
             if u.path == "/api/messages":
                 after = int(parse_qs(u.query).get("after", ["0"])[0] or 0)
                 return self._json(200, {"messages": room.messages_after(after),
+                                        "typing": room.typing_list(),
                                         "emergency_stop": room.safety.emergency_stop})
-            if u.path == "/api/bridge/tasks":  # 팀장뮤즈 전달 다리 전용(주인 계정만)
-                if user.get("role") != "owner":
-                    return self._json(403, {"error": "owner_only"})
-                return self._json(200, {"tasks": room.bridge_tasks()})
+            if u.path == "/api/monitor":
+                return self._json(200, room.monitor())
             return self._json(404, {"error": "not_found"})
 
         def do_POST(self):
@@ -349,6 +769,16 @@ def make_handler(room):
                     return self._json(401, {"error": "bad_credentials"})
                 return self._json(200, {"ok": True}, extra={
                     "Set-Cookie": f"session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={7*86400}"})
+            m = re.fullmatch(r"/api/bridge/tasks/(\d+)/reply", u.path)
+            if m:  # 토큰(자기 작업만) 또는 주인 세션
+                allowed, scope = self._bridge_scope(self._user())
+                if not allowed:
+                    return self._json(403, {"error": "bridge_token_or_owner_only"})
+                msg, reason = room.bridge_reply(int(m.group(1)), str(data.get("body", "")),
+                                                participant_id=scope)
+                if not msg:
+                    return self._json(409, {"error": reason})
+                return self._json(201, {"message": msg})
             user = self._user()
             if not user:
                 return self._json(401, {"error": "login_required"})
@@ -363,19 +793,44 @@ def make_handler(room):
                                       {"error": reason})
                 routes = room.route_mentions(msg)
                 return self._json(201, {"message": msg, "routes": routes})
-            m = re.fullmatch(r"/api/bridge/tasks/(\d+)/reply", u.path)
-            if m:  # 팀장뮤즈 전달 다리 전용(주인 계정만)
-                if user.get("role") != "owner":
-                    return self._json(403, {"error": "owner_only"})
-                msg, reason = room.bridge_reply(int(m.group(1)), str(data.get("body", "")))
-                if not msg:
-                    return self._json(409, {"error": reason})
-                return self._json(201, {"message": msg})
             if u.path == "/api/emergency-stop":
                 stop = bool(data.get("stop", True))
                 if not room.set_emergency_stop(user, stop):
                     return self._json(403, {"error": "owner_only"})
                 return self._json(200, {"emergency_stop": room.safety.emergency_stop})
+            # 이하 주인만: 참여자 추가·토큰 발급·입력 중 취소
+            if user.get("role") != "owner":
+                return self._json(403, {"error": "owner_only"})
+            try:
+                if u.path == "/api/participants":
+                    return self._json(201, {"participant": room.create_participant(data)})
+                m = re.fullmatch(r"/api/participants/([^/]+)/bridge-token", u.path)
+                if m:
+                    return self._json(201, room.rotate_bridge_token(unquote(m.group(1))))
+                m = re.fullmatch(r"/api/typing/([^/]+)/cancel", u.path)
+                if m:
+                    return self._json(200, {"cancelled": room.cancel_typing(unquote(m.group(1)))})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            return self._json(404, {"error": "not_found"})
+
+        def do_PATCH(self):
+            u = urlparse(self.path)
+            data = self._body_json()
+            user = self._user()
+            if not user:
+                return self._json(401, {"error": "login_required"})
+            try:
+                if u.path == "/api/me/profile":
+                    return self._json(200, {"participant": room.update_own_profile(user, data)})
+                m = re.fullmatch(r"/api/participants/([^/]+)", u.path)
+                if m:
+                    if user.get("role") != "owner":
+                        return self._json(403, {"error": "owner_only"})
+                    return self._json(200, {"participant":
+                                            room.update_participant(unquote(m.group(1)), data)})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
             return self._json(404, {"error": "not_found"})
 
     return Handler
@@ -389,11 +844,20 @@ def main(argv=None):
     ap.add_argument("--db", default=os.environ.get("AI_ROOM_DB", "data/ai-room.db"))
     ap.add_argument("--hash-password", metavar="PASSWORD",
                     help="설정 파일에 넣을 password_hash를 출력하고 종료")
+    ap.add_argument("--generate-secret", action="store_true",
+                    help="AI_ROOM_SECRET으로 쓸 무작위 값을 출력하고 종료")
     args = ap.parse_args(argv)
     if args.hash_password:
         print(hash_password(args.hash_password))
         return 0
+    if args.generate_secret:
+        print(secrets.token_urlsafe(32))
+        return 0
     room = Room(args.config, args.db)
+    if room.migration_backup:
+        print(f"migration backup: {room.migration_backup}", flush=True)
+    if not room.secret:
+        print(f"warning: AI_ROOM_SECRET 없음. {SECRET_WARNING}", flush=True)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(room))
     print(f"ai-room {VERSION} listening on {args.host}:{args.port}", flush=True)
     try:

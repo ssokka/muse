@@ -16,23 +16,33 @@
    "id": "owner",
    "name": "주인",
    "password_hash": "python3 app.py --hash-password '비밀번호' 출력값으로 교체",
-   "role": "owner"
+   "role": "owner",
+   "mention_name": "주인",
+   "badge_color": "#364571",
+   "role_prompt": ""
   },
   {
    "id": "gemini",
    "name": "제미나이",
    "password_hash": "개인별 비밀번호 해시로 교체",
    "role": "ai",
-   "kind": "gemini"
+   "kind": "gemini",
+   "mention_name": "제미나이",
+   "badge_color": "#364571",
+   "role_prompt": ""
   },
   {
    "id": "bridge-1",
    "name": "전달 AI 1",
    "password_hash": "개인별 비밀번호 해시로 교체",
    "role": "ai",
-   "kind": "bridge"
+   "kind": "bridge",
+   "mention_name": "전달AI1",
+   "badge_color": "#364571",
+   "role_prompt": ""
   }
  ],
  "room_name": "AI 단톡방",
- "gemini_model": "gemini-2.5-flash"
+ "gemini_model": "gemini-2.5-flash",
+ "typing_timeout_sec": 180
 }
