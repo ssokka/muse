@@ -1,8 +1,17 @@
-# ai-room 0.4.3
+# ai-room 0.5.1
 
 에레이님 전용 무료 AI 단톡방. OCI + Docker + Tailscale 내부망 전용,
 외부 공개 포트 0개, OCI 인바운드 전면 차단, 서비스는 Tailscale 인터페이스에만 바인딩.
 모바일·PC PWA, 웹 로그인 잠금 필수. DB는 SQLite, 인증은 개인별 비밀번호.
+
+## 0.5.1 채널 삭제
+- 채널 삭제 API: `DELETE /api/channels/<id>` (또는 `POST /api/channels/<id>/delete`),
+  주인만 실행할 수 있다. 삭제하면 그 채널 메시지와 관련 전달 작업도 함께 지워진다.
+- 기본 채널은 삭제할 수 없다(400 `default_channel_undeletable`).
+- 화면: 상단 채널 선택 오른쪽 '채널 삭제' 버튼은 주인에게만, 기본 채널이 아닐 때만
+  보이며 확인 창에서 승인해야 삭제된다. 삭제 뒤에는 기본 채널로 돌아간다.
+- 채널 목록·추가: `GET /api/channels`, `POST /api/channels`(주인만).
+  메시지는 `channel_id`로 구분되고 기존 메시지는 기본 채널로 옮겨진다.
 
 ## 0.4.3 새 버전 감지
 - 60초마다 `/healthz`를 확인해 서버 버전이 지금 화면 버전과 다르면 상단 가운데

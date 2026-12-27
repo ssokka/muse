@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let me = null, lastId = 0, stopped = false;
 let participants = [], lastDateKey = "";
+let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 
 if (!localStorage.getItem("ai-room-visited")) {
@@ -143,9 +144,37 @@ function appendMessage(m) {
   $("messages").appendChild(row);
 }
 
+async function loadChannels() {
+  const data = await api("/api/channels");
+  channels = data.channels;
+  if (!channels.some((c) => c.id === currentChannelId)) {
+    const def = channels.find((c) => c.is_default) || channels[0];
+    currentChannelId = def ? def.id : null;
+  }
+  const sel = $("channel-select");
+  sel.innerHTML = "";
+  for (const c of channels) {
+    const opt = document.createElement("option");
+    opt.value = c.id; opt.textContent = c.name + (c.is_default ? " (기본)" : "");
+    opt.selected = c.id === currentChannelId;
+    sel.appendChild(opt);
+  }
+  const cur = channels.find((c) => c.id === currentChannelId);
+  const owner = me && me.role === "owner";
+  $("channel-add-btn").hidden = !owner;
+  // 기본 채널은 삭제할 수 없으므로 삭제 버튼을 숨긴다
+  $("channel-delete-btn").hidden = !(owner && cur && !cur.is_default);
+}
+
+function resetMessages() {
+  lastId = 0; lastDateKey = "";
+  $("messages").innerHTML = "";
+}
+
 async function poll() {
   try {
-    const {messages, typing, emergency_stop} = await api(`/api/messages?after=${lastId}`);
+    const q = currentChannelId ? `&channel_id=${currentChannelId}` : "";
+    const {messages, typing, emergency_stop} = await api(`/api/messages?after=${lastId}${q}`);
     serverTyping = typing || [];
     $("conn").lastChild.textContent = "연결됨";
     stopped = emergency_stop; renderStop();
@@ -177,10 +206,37 @@ async function enter() {
   $("login").hidden = true;
   $("room").hidden = false;
   await loadParticipants();
+  await loadChannels();
   await poll();
   setInterval(poll, 3000);
   $("send-input").focus();
 }
+
+$("channel-select").addEventListener("change", async (e) => {
+  currentChannelId = Number(e.target.value);
+  resetMessages();
+  await loadChannels();
+  await poll();
+});
+$("channel-add-btn").addEventListener("click", async () => {
+  const name = prompt("새 채널 이름");
+  if (!name || !name.trim()) return;
+  const data = await api("/api/channels", {method: "POST", body: JSON.stringify({name: name.trim()})});
+  currentChannelId = data.channel.id;
+  resetMessages();
+  await loadChannels();
+  await poll();
+});
+$("channel-delete-btn").addEventListener("click", async () => {
+  const cur = channels.find((c) => c.id === currentChannelId);
+  if (!cur || cur.is_default) return; // 기본 채널은 삭제 불가
+  if (!confirm(`'${cur.name}' 채널과 그 채널 메시지를 모두 삭제할까요?`)) return;
+  await api(`/api/channels/${cur.id}`, {method: "DELETE"});
+  currentChannelId = null;
+  resetMessages();
+  await loadChannels();
+  await poll();
+});
 
 $("login-btn").addEventListener("click", async () => {
   try {
@@ -251,7 +307,7 @@ $("send-form").addEventListener("submit", async (e) => {
   const body = $("send-input").value.trim();
   if (!body) return;
   try {
-    await api("/api/messages", {method: "POST", body: JSON.stringify({body})});
+    await api("/api/messages", {method: "POST", body: JSON.stringify({body, channel_id: currentChannelId})});
     $("send-input").value = "";
     closeMention();
     // 입력 중 표시는 서버 상태로 poll에서 받아온다(타임아웃·취소 포함)
@@ -451,7 +507,7 @@ $("totp-disable").addEventListener("click", async () => {
 
 // ---- 새 버전 감지(0.4.3): 60초마다 /healthz를 확인해 버전이 바뀌면 플로팅 배너 ----
 // 지금 화면 버전은 이 파일에 박힌 값이다. 서버가 새 버전으로 바뀌면 healthz 버전과 달라진다.
-const APP_VERSION = "0.4.3";
+const APP_VERSION = "0.5.1";
 let dismissedVersion = "";
 async function checkVersion() {
   try {

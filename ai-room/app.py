@@ -20,8 +20,8 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.4.3"
-CHANGELOG = "새 버전 감지 플로팅 배너와 새로고침·닫기 버튼을 추가했어요."
+VERSION = "0.5.1"
+CHANGELOG = "채널 삭제 API와 화면 버튼을 추가했어요. 삭제하면 그 채널 메시지도 함께 지워지고 기본 채널은 삭제할 수 없어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
                   ".env를 반드시 백업하세요.")
@@ -157,6 +157,10 @@ class Room:
               password_hash TEXT NOT NULL DEFAULT '',
               api_key_enc TEXT, bridge_token_hash TEXT,
               created REAL NOT NULL, updated REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS channels(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0,
+              created REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS usage_events(
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               participant_id TEXT NOT NULL, tokens INTEGER NOT NULL DEFAULT 0,
@@ -167,6 +171,18 @@ class Room:
                 c.execute("ALTER TABLE participants ADD COLUMN totp_secret_enc TEXT")
             if "totp_pending_enc" not in cols:
                 c.execute("ALTER TABLE participants ADD COLUMN totp_pending_enc TEXT")
+            mcols=[r[1] for r in c.execute("PRAGMA table_info(messages)")]
+            if "channel_id" not in mcols:
+                c.execute("ALTER TABLE messages ADD COLUMN channel_id INTEGER")
+            # 기본 채널 보장: 없으면 만들고, 채널 없는 기존 메시지는 기본 채널로 옮긴다(무손실)
+            row=c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
+            if row is None:
+                cur=c.execute("INSERT INTO channels(name,is_default,created) VALUES(?,1,?)",
+                              ("기본 채널", time.time()))
+                default_id=cur.lastrowid
+            else:
+                default_id=row[0]
+            c.execute("UPDATE messages SET channel_id=? WHERE channel_id IS NULL", (default_id,))
 
     def _seed_participants(self):
         """DB가 비어 있으면 설정 파일 참여자를 무손실로 옮긴다(기존 4명·히스토리 유지)."""
@@ -440,8 +456,50 @@ class Room:
         return {"participant_id": pid, "token_once": token,
                 "guide": self.bridge_guide(self.participants[pid])}
 
+    # ---- 채널 ----
+    def list_channels(self):
+        with self._db() as c:
+            rows=c.execute("SELECT * FROM channels ORDER BY is_default DESC, id").fetchall()
+        return [{"id":r["id"],"name":r["name"],"is_default":bool(r["is_default"])} for r in rows]
+
+    def default_channel_id(self):
+        with self._db() as c:
+            row=c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
+        return row["id"] if row else None
+
+    def create_channel(self, user, name):
+        if user.get("role") != "owner":
+            raise ValueError("owner_only")
+        name=(name or "").strip()
+        if not name or len(name)>50:
+            raise ValueError("bad_channel_name")
+        with self._db() as c:
+            if c.execute("SELECT 1 FROM channels WHERE name=?", (name,)).fetchone():
+                raise ValueError("channel_exists")
+            cur=c.execute("INSERT INTO channels(name,is_default,created) VALUES(?,0,?)",
+                          (name, time.time()))
+            cid=cur.lastrowid
+        return {"id":cid,"name":name,"is_default":False}
+
+    def delete_channel(self, user, channel_id):
+        """채널과 그 채널 메시지를 함께 삭제한다. 기본 채널은 삭제 불가. 주인만."""
+        if user.get("role") != "owner":
+            raise ValueError("owner_only")
+        with self._db() as c:
+            row=c.execute("SELECT * FROM channels WHERE id=?", (channel_id,)).fetchone()
+            if row is None:
+                raise ValueError("unknown_channel")
+            if row["is_default"]:
+                raise ValueError("default_channel_undeletable")
+            c.execute("DELETE FROM bridge_tasks WHERE message_id IN "
+                      "(SELECT id FROM messages WHERE channel_id=?)", (channel_id,))
+            cur=c.execute("DELETE FROM messages WHERE channel_id=?", (channel_id,))
+            deleted=cur.rowcount
+            c.execute("DELETE FROM channels WHERE id=?", (channel_id,))
+        return {"id":channel_id,"name":row["name"],"deleted_messages":deleted}
+
     # ---- 메시지 ----
-    def post_message(self, user, body, tokens=0):
+    def post_message(self, user, body, tokens=0, channel_id=None):
         body = (body or "").strip()
         if not body:
             return None, "empty"
@@ -455,9 +513,13 @@ class Room:
             with self._db() as c:
                 c.execute("INSERT INTO usage_events(participant_id,tokens,ts) VALUES(?,?,?)",
                           (user["id"], int(tokens or 0), time.time()))
+        if channel_id is None:
+            channel_id = self.default_channel_id()
         with self._db() as c:
-            cur = c.execute("INSERT INTO messages(author_id,body,kind,ts) VALUES(?,?,?,?)",
-                            (user["id"], body, "chat", time.time()))
+            if not c.execute("SELECT 1 FROM channels WHERE id=?", (channel_id,)).fetchone():
+                return None, "unknown_channel"
+            cur = c.execute("INSERT INTO messages(author_id,body,kind,ts,channel_id) VALUES(?,?,?,?,?)",
+                            (user["id"], body, "chat", time.time(), channel_id))
             mid = cur.lastrowid
         return self._message(mid), "ok"
 
@@ -471,7 +533,8 @@ class Room:
         return {"id": row["id"], "author_id": row["author_id"],
                 "author_name": author.get("name", row["author_id"]),
                 "badge_color": author.get("badge_color") or "#364571",
-                "body": row["body"], "kind": row["kind"], "ts": row["ts"]}
+                "body": row["body"], "kind": row["kind"], "ts": row["ts"],
+                "channel_id": row["channel_id"]}
 
     def purge_old_messages(self, now=None):
         """30일 지난 잡담(kind='chat')을 실제로 삭제한다. 요약 등 다른 종류는 보관."""
@@ -480,11 +543,14 @@ class Room:
             cur = c.execute("DELETE FROM messages WHERE kind='chat' AND ts<?", (cutoff,))
             return cur.rowcount
 
-    def messages_after(self, after=0, limit=200):
+    def messages_after(self, after=0, limit=200, channel_id=None):
         self.purge_old_messages()  # 메시지 조회 시에도 30일 지난 잡담 실제 삭제
+        sql="SELECT * FROM messages WHERE id>?"
+        args=[after]
+        if channel_id is not None:
+            sql+=" AND channel_id=?"; args.append(channel_id)
         with self._db() as c:
-            rows = c.execute("SELECT * FROM messages WHERE id>? ORDER BY id LIMIT ?",
-                             (after, limit)).fetchall()
+            rows = c.execute(sql+" ORDER BY id LIMIT ?", (*args, limit)).fetchall()
         return [self._row(r) for r in rows]
 
     # ---- 입력 중 표시: 타임아웃·취소 ----
@@ -573,8 +639,8 @@ class Room:
         }
 
     # ---- @멘션 라우팅 / 게이트웨이 ----
-    def _recent_lines(self):
-        recent = self.messages_after(0)[-20:]
+    def _recent_lines(self, channel_id=None):
+        recent = self.messages_after(0, channel_id=channel_id)[-20:]
         return "\n".join(f"{m['author_name']}: {m['body']}" for m in recent)
 
     def _system_prompt(self, participant):
@@ -582,8 +648,8 @@ class Room:
             f"당신은 AI 단톡방 참여자 '{participant['name']}'입니다. "
             "대화에 한국어로 간결히 답하세요.")
 
-    def _prompt_for(self, participant):
-        return f"{self._system_prompt(participant)}\n\n{self._recent_lines()}"
+    def _prompt_for(self, participant, channel_id=None):
+        return f"{self._system_prompt(participant)}\n\n{self._recent_lines(channel_id)}"
 
     def _api_key_for(self, participant):
         """DB 암호화 키를 복호화한다. 없으면 기존 .env Gemini 키로만 임시 대체."""
@@ -593,24 +659,24 @@ class Room:
             return os.environ.get("GEMINI_API_KEY", "")
         return ""
 
-    def _run_api(self, participant, cancel_event=None):
+    def _run_api(self, participant, cancel_event=None, channel_id=None):
         pid = participant["id"]
         try:
             if self.gemini is not None and participant.get("provider") == "gemini":
-                text, tokens = self.gemini.generate(self._prompt_for(participant))
+                text, tokens = self.gemini.generate(self._prompt_for(participant, channel_id))
             else:
                 text, tokens = self.api_client.generate(
                     participant["provider"], participant.get("model"),
                     self._api_key_for(participant),
-                    self._system_prompt(participant), self._recent_lines())
+                    self._system_prompt(participant), self._recent_lines(channel_id))
         except ApiError:
             self._stop_typing(pid)
-            self._post_system(f"{participant['name']} 호출에 실패했습니다. 잠시 후 다시 불러 주세요.")
+            self._post_system(f"{participant['name']} 호출에 실패했습니다. 잠시 후 다시 불러 주세요.", channel_id)
             return {"participant_id": pid, "status": "error"}
         if cancel_event is not None and cancel_event.is_set():
             return {"participant_id": pid, "status": "cancelled"}
         self._stop_typing(pid)
-        msg, reason = self.post_message(participant, text, tokens=tokens)
+        msg, reason = self.post_message(participant, text, tokens=tokens, channel_id=channel_id)
         if not msg:
             return {"participant_id": pid, "status": "blocked", "reason": reason}
         return {"participant_id": pid, "status": "replied", "message_id": msg["id"]}
@@ -618,10 +684,12 @@ class Room:
     # 기존 이름 호환
     _run_gemini = _run_api
 
-    def _post_system(self, body):
+    def _post_system(self, body, channel_id=None):
+        if channel_id is None:
+            channel_id = self.default_channel_id()
         with self._db() as c:
-            c.execute("INSERT INTO messages(author_id,body,kind,ts) VALUES(?,?,?,?)",
-                      ("system", body, "system", time.time()))
+            c.execute("INSERT INTO messages(author_id,body,kind,ts,channel_id) VALUES(?,?,?,?,?)",
+                      ("system", body, "system", time.time(), channel_id))
 
     def route_mentions(self, message, sync=False):
         """멘션된 AI에게 라우팅한다. 호출 전 상한·비상 정지를 검사한다."""
@@ -652,10 +720,10 @@ class Room:
                                    "reason": f"{participant.get('provider')}_key_missing"})
                 elif sync:
                     event = self._start_typing(pid)
-                    routes.append(self._run_api(participant, event))
+                    routes.append(self._run_api(participant, event, message.get("channel_id")))
                 else:
                     event = self._start_typing(pid)
-                    threading.Thread(target=self._run_api, args=(participant, event),
+                    threading.Thread(target=self._run_api, args=(participant, event, message.get("channel_id")),
                                      daemon=True).start()
                     routes.append({"participant_id": pid, "status": "calling"})
             else:  # bridge: 전달 다리 큐에 넣는다
@@ -674,7 +742,7 @@ class Room:
             cur = c.execute(
                 "INSERT INTO bridge_tasks(participant_id,message_id,prompt,created) "
                 "VALUES(?,?,?,?)",
-                (participant["id"], message["id"], self._prompt_for(participant), time.time()))
+                (participant["id"], message["id"], self._prompt_for(participant, message.get("channel_id")), time.time()))
             return cur.lastrowid
 
     def bridge_tasks(self, status="pending", participant_id=None):
@@ -698,7 +766,9 @@ class Room:
         participant = self.participants.get(row["participant_id"])
         if not participant:
             return None, "unknown_participant"
-        msg, reason = self.post_message(participant, body)
+        origin = self._message(row["message_id"])
+        msg, reason = self.post_message(participant, body,
+                                        channel_id=origin.get("channel_id") if origin else None)
         if not msg:
             return None, reason
         with self._db() as c:
@@ -821,9 +891,14 @@ def make_handler(room):
                 if not p:
                     return self._json(404, {"error": "unknown_participant"})
                 return self._json(200, {"guide": room.bridge_guide(p)})
+            if u.path == "/api/channels":
+                return self._json(200, {"channels": room.list_channels()})
             if u.path == "/api/messages":
-                after = int(parse_qs(u.query).get("after", ["0"])[0] or 0)
-                return self._json(200, {"messages": room.messages_after(after),
+                q = parse_qs(u.query)
+                after = int(q.get("after", ["0"])[0] or 0)
+                cid = q.get("channel_id", [None])[0]
+                return self._json(200, {"messages": room.messages_after(
+                                        after, channel_id=int(cid) if cid else None),
                                         "typing": room.typing_list(),
                                         "emergency_stop": room.safety.emergency_stop})
             if u.path == "/api/monitor":
@@ -857,9 +932,10 @@ def make_handler(room):
                 return self._json(200, {"ok": True}, extra={
                     "Set-Cookie": "session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"})
             if u.path == "/api/messages":
-                msg, reason = room.post_message(user, str(data.get("body", "")))
+                msg, reason = room.post_message(user, str(data.get("body", "")),
+                                                channel_id=data.get("channel_id"))
                 if not msg:
-                    return self._json(429 if reason not in ("empty", "too_long") else 400,
+                    return self._json(429 if reason not in ("empty", "too_long", "unknown_channel") else 400,
                                       {"error": reason})
                 routes = room.route_mentions(msg)
                 return self._json(201, {"message": msg, "routes": routes})
@@ -872,6 +948,11 @@ def make_handler(room):
             if user.get("role") != "owner":
                 return self._json(403, {"error": "owner_only"})
             try:
+                if u.path == "/api/channels":
+                    return self._json(201, {"channel": room.create_channel(user, str(data.get("name", "")))})
+                m = re.fullmatch(r"/api/channels/(\d+)/delete", u.path)
+                if m:
+                    return self._json(200, {"deleted": room.delete_channel(user, int(m.group(1)))})
                 if u.path == "/api/participants":
                     return self._json(201, {"participant": room.create_participant(data)})
                 m = re.fullmatch(r"/api/participants/([^/]+)/bridge-token", u.path)
@@ -882,6 +963,20 @@ def make_handler(room):
                     return self._json(200, {"cancelled": room.cancel_typing(unquote(m.group(1)))})
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
+            return self._json(404, {"error": "not_found"})
+
+        def do_DELETE(self):
+            u = urlparse(self.path)
+            user = self._user()
+            if not user:
+                return self._json(401, {"error": "login_required"})
+            m = re.fullmatch(r"/api/channels/(\d+)", u.path)
+            if m:
+                try:
+                    return self._json(200, {"deleted": room.delete_channel(user, int(m.group(1)))})
+                except ValueError as e:
+                    code = 403 if str(e) == "owner_only" else 404 if str(e) == "unknown_channel" else 400
+                    return self._json(code, {"error": str(e)})
             return self._json(404, {"error": "not_found"})
 
         def do_PATCH(self):
