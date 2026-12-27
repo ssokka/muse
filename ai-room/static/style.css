@@ -303,3 +303,7 @@ header { position: relative; z-index: 30; }
 .search-result { background: var(--ui-bg); border: 1px solid var(--ui-border);
   border-radius: 10px; padding: 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
 @media (max-width: 640px) { #search-input { max-width: 120px; } }
+/* 1.1.0 사용량 그래프·오프라인 대기 */
+.usage-row{display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0}
+.usage-bar{display:inline-block;height:10px;min-width:2px;background:#364571;border-radius:3px;flex:1}
+#offline-queue-state{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:#1f2937;color:#fff;padding:6px 12px;border-radius:999px;z-index:50}

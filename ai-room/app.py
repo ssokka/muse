@@ -9,7 +9,8 @@ API 키는 DB에 Fernet 암호화 저장(마스터키 .env AI_ROOM_SECRET, 분�
 피클 AI 상시 폴링 금지(0토큰 감시 스크립트만 허용) — 이 서버는 피클을 폴링하지 않는다.
 상한값은 설정 파일의 limits에서 읽는다(코드 하드코딩 금지).
 """
-import argparse, base64, struct, hashlib, hmac, json, os, re, secrets, shutil, sqlite3, sys, threading, time
+import argparse, base64, io, struct, hashlib, hmac, json, os, re, secrets, shutil, sqlite3, sys, threading, time, zipfile
+import xml.etree.ElementTree as ET
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -20,8 +21,8 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "1.0.0"
-CHANGELOG = "복구 코드·로그인 기록·다른 기기 로그아웃·비밀번호 찾기·초대 링크·AI별 값 조절·기억 범위·이어 대화 횟수 설정을 추가했어요."
+VERSION = "1.1.1"
+CHANGELOG = "재생성·다른 AI 재질문·요약·첨부 독해·템플릿·사용량 그래프와 무료 한도 자동 멈춤·백업/복원·PWA 설치·오프라인 동기화를 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
                   ".env를 반드시 백업하세요.")
@@ -107,6 +108,12 @@ class Room:
         self._refresh_participants()
         self.purge_old_messages()  # 앱 시작 시 30일 지난 잡담 실제 삭제
         self.safety.emergency_stop = self._get_state("emergency_stop") == "1"
+        self.auto_stopped = self._get_state("auto_stopped") == "1"
+        for _k in ("free_daily_calls","free_daily_tokens"):
+            _v=self._get_state(_k)
+            if _v:
+                try: self.limits[_k]=int(_v)
+                except ValueError: pass
         _cl=self._get_state("consecutive_limit")
         if _cl:
             try: self.safety.config["consecutive_limit"]=int(_cl)
@@ -227,6 +234,7 @@ class Room:
             CREATE TABLE IF NOT EXISTS login_history(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,ok INTEGER,ts REAL,device TEXT);
             CREATE TABLE IF NOT EXISTS recovery_codes(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,code_hash TEXT,used INTEGER DEFAULT 0,created REAL);
             CREATE TABLE IF NOT EXISTS invite_links(id INTEGER PRIMARY KEY AUTOINCREMENT,token_hash TEXT,channel_id INTEGER,expires REAL,used_by TEXT,created REAL);
+            CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY AUTOINCREMENT,owner_id TEXT NOT NULL,name TEXT NOT NULL,body TEXT NOT NULL,created REAL NOT NULL,updated REAL NOT NULL);
             """)
             mcols=[r[1] for r in c.execute("PRAGMA table_info(messages)")]
             if "channel_id" not in mcols:
@@ -415,13 +423,22 @@ class Room:
             c.execute("UPDATE invite_links SET used_by=? WHERE id=?",(user["id"],row[0]))
         return {"channel_id":row[1],"joined":True}
     def limits_settings(self):
-        return {"consecutive_limit":self.safety.config.get("consecutive_limit"),"cooldown_sec":self.safety.config.get("cooldown_sec")}
+        return {"consecutive_limit":self.safety.config.get("consecutive_limit"),"cooldown_sec":self.safety.config.get("cooldown_sec"),
+                "free_daily_calls":self.limits.get("free_daily_calls", self.limits.get("daily_total")),
+                "free_daily_tokens":self.limits.get("free_daily_tokens", self.limits.get("daily_tokens_total")),
+                "auto_stopped":getattr(self,"auto_stopped",False)}
     def update_limits_settings(self,user,data):
         if user.get("role")!="owner": raise ValueError("owner_only")
         if "consecutive_limit" in data:
             v=int(data["consecutive_limit"])
             if not 1<=v<=50: raise ValueError("bad_consecutive_limit")
             self.safety.config["consecutive_limit"]=v; self._set_state("consecutive_limit",str(v))
+        for k in ("free_daily_calls","free_daily_tokens"):
+            if k in data and data[k] is not None:
+                v=int(data[k])
+                if v<0: raise ValueError("bad_"+k)
+                self.limits[k]=v; self._set_state(k,str(v))
+        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.1)
         return self.limits_settings()
 
     def user_for_token(self, token):
@@ -778,6 +795,8 @@ class Room:
                 if c.execute("SELECT 1 FROM channels WHERE id=?", (_cid,)).fetchone():
                     return None, "not_channel_member"
         if user.get("role") == "ai":
+            if self.check_free_limit()["auto_stopped"]:
+                return None, "free_limit_auto_stopped"
             ok, reason = self.safety.check_call(user["id"], tokens)
             if not ok:
                 return None, reason
@@ -785,6 +804,7 @@ class Room:
             with self._db() as c:
                 c.execute("INSERT INTO usage_events(participant_id,tokens,ts) VALUES(?,?,?)",
                           (user["id"], int(tokens or 0), time.time()))
+            self.check_free_limit()
         if channel_id is None:
             channel_id = self.default_channel_id()
         with self._db() as c:
@@ -1111,6 +1131,12 @@ class Room:
                        **per_ai.get(p["id"], {"hour_calls": 0, "day_calls": 0, "day_tokens": 0})}
                       for p in self.participants.values() if p.get("role") == "ai"],
             "secret_configured": bool(self.secret), "secret_warning": SECRET_WARNING,
+            "usage_series": self.usage_series(7, now),
+            "free_limit": self.check_free_limit(),
+            "limits_all": {k: self.limits.get(k) for k in
+                           ("hourly_per_ai","hourly_total","daily_per_ai","daily_total",
+                            "daily_tokens_per_ai","daily_tokens_total",
+                            "free_daily_calls","free_daily_tokens")},
         }
 
     # ---- @멘션 라우팅 / 게이트웨이 ----
@@ -1120,7 +1146,12 @@ class Room:
         count=int((participant or {}).get("memory_count") or 20)
         msgs=self.messages_after(0, channel_id=channel_id)
         recent = msgs if scope=="all" else msgs[-count:]
-        return "\n".join(f"{m['author_name']}: {m['body']}" for m in recent)
+        lines=[]
+        for m in recent:
+            line=f"{m['author_name']}: {m['body']}"
+            att=self._attachment_text_for_message(m["id"]) if m.get("attachments") else ""
+            lines.append(line+("\n"+att if att else ""))
+        return "\n".join(lines)
 
     def _system_prompt(self, participant):
         return participant.get("role_prompt") or (
@@ -1138,16 +1169,16 @@ class Room:
             return os.environ.get("GEMINI_API_KEY", "")
         return ""
 
-    def _run_api(self, participant, cancel_event=None, channel_id=None):
+    def _run_api(self, participant, cancel_event=None, channel_id=None, prompt_text=None):
         pid = participant["id"]
         try:
             if self.gemini is not None and participant.get("provider") == "gemini":
-                text, tokens = self.gemini.generate(self._prompt_for(participant, channel_id))
+                text, tokens = self.gemini.generate(prompt_text or self._prompt_for(participant, channel_id))
             else:
                 text, tokens = self.api_client.generate(
                     participant["provider"], participant.get("model"),
                     self._api_key_for(participant),
-                    self._system_prompt(participant), self._recent_lines(channel_id, participant), temperature=participant.get("temperature"))
+                    self._system_prompt(participant), prompt_text or self._recent_lines(channel_id, participant), temperature=participant.get("temperature"))
         except ApiError:
             self._stop_typing(pid)
             self._post_system(f"{participant['name']} 호출에 실패했습니다. 잠시 후 다시 불러 주세요.", channel_id)
@@ -1186,6 +1217,9 @@ class Room:
             if pid == message["author_id"]:
                 continue
             participant = self.participants[pid]
+            if self.check_free_limit()["auto_stopped"]:
+                routes.append({"participant_id": pid, "status": "blocked", "reason": "free_limit_auto_stopped"})
+                continue
             ok, reason = self.safety.check_call(pid)
             if not ok:
                 routes.append({"participant_id": pid, "status": "blocked", "reason": reason})
@@ -1217,7 +1251,7 @@ class Room:
                 routes.append({"participant_id": pid, "status": "queued", "task_id": task_id})
         return routes
 
-    def _enqueue_bridge(self, participant, message):
+    def _enqueue_bridge(self, participant, message, prompt_text=None):
         with self._db() as c:
             row = c.execute(
                 "SELECT id FROM bridge_tasks WHERE participant_id=? AND message_id=? "
@@ -1227,7 +1261,7 @@ class Room:
             cur = c.execute(
                 "INSERT INTO bridge_tasks(participant_id,message_id,prompt,created) "
                 "VALUES(?,?,?,?)",
-                (participant["id"], message["id"], self._prompt_for(participant, message.get("channel_id")), time.time()))
+                (participant["id"], message["id"], prompt_text or self._prompt_for(participant, message.get("channel_id")), time.time()))
             return cur.lastrowid
 
     def bridge_tasks(self, status="pending", participant_id=None):
@@ -1262,12 +1296,381 @@ class Room:
         self._stop_typing(participant["id"])
         return msg, "ok"
 
+    # ---- 1.1.0 5단계: 재생성·재질문·요약·첨부 독해·템플릿·그래프/자동 멈춤·백업/복원 ----
+    def _dispatch_ai(self, participant, channel_id, prompt_text=None, sync=False, origin_message_id=None):
+        pid = participant["id"]
+        if getattr(self, "auto_stopped", False):
+            return {"participant_id": pid, "status": "blocked", "reason": "free_limit_auto_stopped"}
+        ok, reason = self.safety.check_call(pid)
+        if not ok:
+            return {"participant_id": pid, "status": "blocked", "reason": reason}
+        if participant.get("kind") == "api":
+            if self.gemini is not None and participant.get("provider") == "gemini":
+                configured = self.gemini.configured
+            else:
+                try:
+                    configured = bool(self._api_key_for(participant))
+                except ApiError as e:
+                    return {"participant_id": pid, "status": "blocked", "reason": str(e)}
+            if not configured:
+                return {"participant_id": pid, "status": "blocked",
+                        "reason": f"{participant.get('provider')}_key_missing"}
+            event = self._start_typing(pid)
+            if sync:
+                return self._run_api(participant, event, channel_id, prompt_text=prompt_text)
+            threading.Thread(target=self._run_api,
+                             args=(participant, event, channel_id),
+                             kwargs={"prompt_text": prompt_text}, daemon=True).start()
+            return {"participant_id": pid, "status": "calling"}
+        fake = {"id": origin_message_id or 0, "channel_id": channel_id}
+        task_id = self._enqueue_bridge(participant, fake, prompt_text=prompt_text)
+        self._start_typing(pid)
+        return {"participant_id": pid, "status": "queued", "task_id": task_id}
+
+    def _question_before(self, row):
+        with self._db() as c:
+            q = c.execute(
+                "SELECT * FROM messages WHERE channel_id=? AND id<? AND deleted_at IS NULL "
+                "AND kind='chat' ORDER BY id DESC LIMIT 20",
+                (row["channel_id"], row["id"])).fetchall()
+        for r in q:
+            author = self.participants.get(r["author_id"], {})
+            if author.get("role") != "ai":
+                return r["body"]
+        return row["body"]
+
+    def regenerate_message(self, user, mid, sync=False):
+        """1 재생성: AI 답을 같은 AI가 다시 생성한다."""
+        with self._db() as c:
+            row = c.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
+        if not row or row["deleted_at"]:
+            raise ValueError("unknown_message")
+        if user.get("role") != "owner" and not self.is_channel_member(row["channel_id"], user["id"]):
+            raise ValueError("not_channel_member")
+        author = self.participants.get(row["author_id"])
+        if not author or author.get("role") != "ai" or not author.get("active", True):
+            raise ValueError("not_ai_message")
+        if not self.is_channel_member(row["channel_id"], author["id"]):
+            raise ValueError("not_channel_member")
+        question = self._question_before(row)
+        prompt = (f"{self._system_prompt(author)}\n\n{self._recent_lines(row['channel_id'], author)}\n\n"
+                  f"[재생성 요청] 다음 질문에 이전 답과 다르게 새로 답하세요.\n질문: {question}")
+        return {"route": self._dispatch_ai(author, row["channel_id"], prompt, sync=sync,
+                                           origin_message_id=mid),
+                "message_id": mid, "participant_id": author["id"]}
+
+    def reask_message(self, user, mid, participant_id, sync=False):
+        """2 다른 AI 재질문: 같은 질문을 다른 AI에게 묻는다."""
+        with self._db() as c:
+            row = c.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
+        if not row or row["deleted_at"]:
+            raise ValueError("unknown_message")
+        if user.get("role") != "owner" and not self.is_channel_member(row["channel_id"], user["id"]):
+            raise ValueError("not_channel_member")
+        target = self.participants.get(participant_id)
+        if not target or target.get("role") != "ai" or not target.get("active", True):
+            raise ValueError("unknown_participant")
+        if participant_id == row["author_id"]:
+            raise ValueError("same_ai_use_regenerate")
+        if not self.is_channel_member(row["channel_id"], participant_id):
+            raise ValueError("not_channel_member")
+        question = self._question_before(row)
+        prompt = (f"{self._system_prompt(target)}\n\n{self._recent_lines(row['channel_id'], target)}\n\n"
+                  f"[재질문] 다음 질문에 답하세요.\n질문: {question}")
+        return {"route": self._dispatch_ai(target, row["channel_id"], prompt, sync=sync,
+                                           origin_message_id=mid),
+                "message_id": mid, "participant_id": participant_id}
+
+    def summarize_channel(self, user, channel_id, count=50, participant_id=None, sync=False):
+        """3 요약: AI 지정 시 AI 요약, 아니면 추출 요약을 kind='summary'로 보관한다."""
+        if user.get("role") != "owner" and not self.is_channel_member(channel_id, user["id"]):
+            raise ValueError("not_channel_member")
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM channels WHERE id=?", (channel_id,)).fetchone():
+                raise ValueError("unknown_channel")
+            rows = c.execute(
+                "SELECT * FROM messages WHERE channel_id=? AND deleted_at IS NULL "
+                "AND kind='chat' ORDER BY id DESC LIMIT ?",
+                (channel_id, max(1, min(int(count or 50), 200)))).fetchall()
+        rows = list(reversed(rows))
+        if not rows:
+            raise ValueError("nothing_to_summarize")
+        lines = []
+        for r in rows:
+            name = self.participants.get(r["author_id"], {}).get("name", r["author_id"])
+            lines.append(f"{name}: {r['body']}")
+        if participant_id:
+            target = self.participants.get(participant_id)
+            if not target or target.get("role") != "ai" or not target.get("active", True):
+                raise ValueError("unknown_participant")
+            if not self.is_channel_member(channel_id, participant_id):
+                raise ValueError("not_channel_member")
+            prompt = (f"{self._system_prompt(target)}\n\n[대화 요약 요청] 아래 대화를 한국어로 "
+                      f"핵심·결정·남은 일로 나눠 요약하세요.\n" + "\n".join(lines))
+            route = self._dispatch_ai(target, channel_id, prompt, sync=sync,
+                                      origin_message_id=rows[-1]["id"])
+            return {"route": route, "count": len(rows), "participant_id": participant_id}
+        picks = []
+        for line in lines:
+            text = line.split(": ", 1)[-1].strip()
+            if len(text) >= 4 and text not in picks:
+                picks.append(line[:160])
+            if len(picks) >= 8:
+                break
+        summary = f"대화 요약 ({len(rows)}개 메시지)\n" + "\n".join(f"- {p}" for p in picks)
+        with self._db() as c:
+            now = time.time()
+            cur = c.execute(
+                "INSERT INTO messages(author_id,body,kind,ts,channel_id,updated_at) "
+                "VALUES(?,?,?,?,?,?)", ("system", summary, "summary", now, channel_id, now))
+            mid = cur.lastrowid
+        return {"summary": summary, "message": self._message(mid), "count": len(rows)}
+
+    @staticmethod
+    def extract_text_from_bytes(filename, data, limit=20000):
+        """4 첨부 독해: 텍스트·오피스(zip xml)·PDF(문자열)·zip 안 텍스트 추출."""
+        ext = Path(filename or "").suffix.lower()
+        text = ""
+        try:
+            if ext in (".txt", ".md", ".csv", ".json", ".log"):
+                text = data.decode("utf-8", "replace")
+            elif ext in (".docx", ".xlsx", ".pptx"):
+                parts = []
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    for name in z.namelist():
+                        if name.endswith(".xml") and any(
+                                k in name for k in ("document", "sharedStrings", "slide", "sheet")):
+                            root = ET.fromstring(z.read(name))
+                            parts.extend(t.text for t in root.iter()
+                                          if t.tag.endswith("}t") and t.text)
+                text = "\n".join(parts)
+            elif ext == ".pdf":
+                raw = data.decode("latin-1", "ignore")
+                chunks = re.findall(r"\((?:\\.|[^()\\]){2,}\)\s*Tj", raw)
+                text = "\n".join(c[1:c.rfind(")")] for c in chunks)
+                if not text:
+                    text = "\n".join(re.findall(r"[ -~]{4,}", raw)[:200])
+            elif ext == ".zip":
+                parts = []
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    for info in z.infolist()[:50]:
+                        parts.append(info.filename)
+                        if Path(info.filename).suffix.lower() in (".txt", ".md", ".csv", ".json", ".log") \
+                                and info.file_size <= 200000:
+                            parts.append(z.read(info).decode("utf-8", "replace"))
+                text = "\n".join(parts)
+        except Exception:
+            text = ""
+        return text.strip()[:limit]
+
+    def attachment_text(self, user, aid):
+        meta, data = self.attachment_for_download(user, aid)
+        text = self.extract_text_from_bytes(meta["filename"], data)
+        return {"id": aid, "filename": meta["filename"], "text": text,
+                "chars": len(text), "extracted": bool(text)}
+
+    def _attachment_text_for_message(self, mid, limit=4000):
+        out = []
+        for att in self._attachments_for(mid):
+            try:
+                with self._db() as c:
+                    row = c.execute("SELECT filename,stored_name FROM attachments WHERE id=?",
+                                    (att["id"],)).fetchone()
+                path = self.uploads_dir / row["stored_name"]
+                if path.exists():
+                    text = self.extract_text_from_bytes(row["filename"], path.read_bytes(), limit)
+                    if text:
+                        out.append(f"[첨부 {row['filename']}]\n{text}")
+            except Exception:
+                continue
+        return "\n".join(out)
+
+    # 5 템플릿: 본인 것만 저장·사용
+    def list_templates(self, user):
+        with self._db() as c:
+            rows = c.execute("SELECT * FROM templates WHERE owner_id=? ORDER BY updated DESC",
+                             (user["id"],)).fetchall()
+        return [{"id": r["id"], "name": r["name"], "body": r["body"],
+                 "created": r["created"], "updated": r["updated"]} for r in rows]
+
+    def create_template(self, user, name, body):
+        name, body = str(name or "").strip(), str(body or "").strip()
+        if not name or len(name) > 80 or not body or len(body) > 4000:
+            raise ValueError("bad_template")
+        now = time.time()
+        with self._db() as c:
+            cur = c.execute("INSERT INTO templates(owner_id,name,body,created,updated) "
+                            "VALUES(?,?,?,?,?)", (user["id"], name, body, now, now))
+            tid = cur.lastrowid
+        return {"id": tid, "name": name, "body": body}
+
+    def update_template(self, user, tid, name, body):
+        name, body = str(name or "").strip(), str(body or "").strip()
+        if not name or len(name) > 80 or not body or len(body) > 4000:
+            raise ValueError("bad_template")
+        with self._db() as c:
+            cur = c.execute("UPDATE templates SET name=?,body=?,updated=? "
+                            "WHERE id=? AND owner_id=?", (name, body, time.time(), tid, user["id"]))
+            if not cur.rowcount:
+                raise ValueError("unknown_template")
+        return {"id": tid, "name": name, "body": body}
+
+    def delete_template(self, user, tid):
+        with self._db() as c:
+            cur = c.execute("DELETE FROM templates WHERE id=? AND owner_id=?", (tid, user["id"]))
+            if not cur.rowcount:
+                raise ValueError("unknown_template")
+        return {"deleted": tid}
+
+    def render_template(self, user, tid, values=None):
+        with self._db() as c:
+            row = c.execute("SELECT * FROM templates WHERE id=? AND owner_id=?",
+                            (tid, user["id"])).fetchone()
+        if not row:
+            raise ValueError("unknown_template")
+        text = row["body"]
+        for k, v in (values or {}).items():
+            text = text.replace("{" + str(k) + "}", str(v))
+        return {"id": tid, "name": row["name"], "text": text}
+
+    # 6 그래프/무료 한도 자동 멈춤
+    def usage_series(self, days=7, now=None):
+        now = time.time() if now is None else now
+        lt = time.localtime(now)
+        today = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+        series = []
+        with self._db() as c:
+            for i in range(days - 1, -1, -1):
+                start = today - i * 86400
+                row = c.execute("SELECT COUNT(*),COALESCE(SUM(tokens),0) FROM usage_events "
+                                "WHERE ts>=? AND ts<?", (start, start + 86400)).fetchone()
+                series.append({"date": time.strftime("%Y-%m-%d", time.localtime(start)),
+                               "calls": int(row[0]), "tokens": int(row[1])})
+        return series
+
+    def _today_usage(self, now=None):
+        now = time.time() if now is None else now
+        lt = time.localtime(now)
+        start = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+        with self._db() as c:
+            row = c.execute("SELECT COUNT(*),COALESCE(SUM(tokens),0) FROM usage_events WHERE ts>=?",
+                            (start,)).fetchone()
+        return int(row[0]), int(row[1])
+
+    def check_free_limit(self):
+        calls, tokens = self._today_usage()
+        call_limit = self.limits.get("free_daily_calls", self.limits.get("daily_total"))
+        token_limit = self.limits.get("free_daily_tokens", self.limits.get("daily_tokens_total"))
+        reached = bool((call_limit and calls >= call_limit) or
+                       (token_limit and tokens >= token_limit))
+        if reached and not getattr(self, "auto_stopped", False):
+            self.auto_stopped = True
+            self._set_state("auto_stopped", "1")
+            self._post_system("무료 한도에 도달해 AI 호출을 자동으로 멈췄습니다. "
+                              "주인이 재개하거나 한도를 올리면 다시 쓸 수 있습니다.")
+        elif not reached and getattr(self, "auto_stopped", False):
+            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.1)
+            self.auto_stopped = False
+            self._set_state("auto_stopped", "0")
+            self._post_system("무료 한도 사용량이 한도 아래로 내려가 AI 호출을 다시 시작합니다.")
+        return {"auto_stopped": getattr(self, "auto_stopped", False),
+                "today_calls": calls, "today_tokens": tokens,
+                "free_daily_calls": call_limit, "free_daily_tokens": token_limit}
+
+    # 7 백업/복원(주인만): DB+uploads zip, 비밀 설정 파일은 넣지 않는다
+    def create_backup(self, user):
+        if user.get("role") != "owner":
+            raise ValueError("owner_only")
+        buf = io.BytesIO()
+        tmp_db = Path(self.db_path).parent / f".backup-{secrets.token_hex(4)}.db"
+        try:
+            src = sqlite3.connect(self.db_path)
+            dst = sqlite3.connect(str(tmp_db))
+            with dst:
+                src.backup(dst)
+            dst.close(); src.close()
+            files = []
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                data = tmp_db.read_bytes()
+                z.writestr("ai-room.db", data)
+                files.append({"path": "ai-room.db", "size": len(data),
+                              "sha256": hashlib.sha256(data).hexdigest()})
+                if self.uploads_dir.exists():
+                    for path in sorted(self.uploads_dir.iterdir()):
+                        if path.is_file():
+                            data = path.read_bytes()
+                            arc = f"uploads/{path.name}"
+                            z.writestr(arc, data)
+                            files.append({"path": arc, "size": len(data),
+                                          "sha256": hashlib.sha256(data).hexdigest()})
+                manifest = {"app": "ai-room", "version": VERSION,
+                            "created": time.time(), "files": files}
+                z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False))
+        finally:
+            tmp_db.unlink(missing_ok=True)
+        return buf.getvalue()
+
+    def restore_backup(self, user, data):
+        if user.get("role") != "owner":
+            raise ValueError("owner_only")
+        if not data or len(data) > 100 * 1024 * 1024:
+            raise ValueError("bad_backup")
+        try:
+            z = zipfile.ZipFile(io.BytesIO(data))
+            names = z.namelist()
+            if "manifest.json" not in names or "ai-room.db" not in names:
+                raise ValueError("bad_backup")
+            manifest = json.loads(z.read("manifest.json"))
+            if manifest.get("app") != "ai-room":
+                raise ValueError("bad_backup")
+            for info in z.infolist():
+                if info.filename.startswith(("/", "\\")) or ".." in Path(info.filename).parts:
+                    raise ValueError("bad_backup_path")
+            for f in manifest.get("files", []):
+                if f["path"] not in names:
+                    raise ValueError("bad_backup")
+                blob = z.read(f["path"])
+                if hashlib.sha256(blob).hexdigest() != f.get("sha256"):
+                    raise ValueError("backup_hash_mismatch")
+            db_blob = z.read("ai-room.db")
+        except (zipfile.BadZipFile, KeyError, json.JSONDecodeError):
+            raise ValueError("bad_backup") from None
+        # 복원 전 현재 DB 백업 1부 + 무결성 검사
+        stamp = time.strftime("%Y%m%d%H%M%S")
+        current = Path(self.db_path)
+        if current.exists():
+            shutil.copy2(current, current.with_name(f"{current.name}.bak-restore-{stamp}"))
+        tmp = current.parent / f".restore-{secrets.token_hex(4)}.db"
+        tmp.write_bytes(db_blob)
+        try:
+            with sqlite3.connect(f"file:{tmp}?mode=ro", uri=True) as c:
+                if c.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise ValueError("backup_db_corrupt")
+                tables = {r[0] for r in c.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'")}
+                if not {"participants", "messages", "channels"} <= tables:
+                    raise ValueError("bad_backup")
+            shutil.move(str(tmp), str(current))
+        finally:
+            tmp.unlink(missing_ok=True)
+        self.uploads_dir.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            if name.startswith("uploads/") and not name.endswith("/"):
+                (self.uploads_dir / Path(name).name).write_bytes(z.read(name))
+        self._init_db()
+        self._refresh_participants()
+        return {"restored": True, "version": manifest.get("version"),
+                "files": len(manifest.get("files", []))}
+
     # ---- 비상 정지 ----
     def set_emergency_stop(self, user, stop):
         if not self.safety.check_permission(user.get("role"), "emergency_stop"):
             return False
         self.safety.emergency_stop = bool(stop)
         self._set_state("emergency_stop", "1" if stop else "0")
+        if not stop:
+            self.auto_stopped = False
+            self._set_state("auto_stopped", "0")
         return True
 
 
@@ -1437,10 +1840,40 @@ def make_handler(room):
                 return self._json(200, room.limits_settings())
             if u.path == "/api/monitor":
                 return self._json(200, room.monitor())
+            if u.path == "/api/templates":
+                return self._json(200, {"templates": room.list_templates(user)})
+            if u.path == "/api/usage-series":
+                return self._json(200, {"series": room.usage_series(7),
+                                        "free_limit": room.check_free_limit()})
+            m = re.fullmatch(r"/api/attachments/(\d+)/text", u.path)
+            if m:
+                try:
+                    return self._json(200, room.attachment_text(user, int(m.group(1))))
+                except ValueError as e:
+                    return self._json(404 if str(e)=="unknown_attachment" else 403, {"error": str(e)})
+            if u.path == "/api/backup":
+                try:
+                    data = room.create_backup(user)
+                except ValueError as e:
+                    return self._json(403, {"error": str(e)})
+                return self._send(200, data, "application/zip", extra={
+                    "Content-Disposition": "attachment; filename=ai-room-backup.zip",
+                    "Cache-Control": "private, no-store"})
             return self._json(404, {"error": "not_found"})
 
         def do_POST(self):
             u = urlparse(self.path)
+            if u.path == "/api/restore":
+                user = self._user()
+                if not user:
+                    return self._json(401, {"error": "login_required"})
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > 100 * 1024 * 1024:
+                    return self._json(413, {"error": "backup_too_large"})
+                try:
+                    return self._json(200, room.restore_backup(user, self.rfile.read(n) if n else b""))
+                except ValueError as e:
+                    return self._json(403 if str(e)=="owner_only" else 400, {"error": str(e)})
             if u.path == "/api/attachments":  # 0.9.0 파일 첨부(원본 바이트)
                 user = self._user()
                 if not user:
@@ -1514,6 +1947,40 @@ def make_handler(room):
                 if not room.set_emergency_stop(user, stop):
                     return self._json(403, {"error": "owner_only"})
                 return self._json(200, {"emergency_stop": room.safety.emergency_stop})
+            m = re.fullmatch(r"/api/messages/(\d+)/regenerate", u.path)
+            if m:
+                try:
+                    return self._json(202, room.regenerate_message(user, int(m.group(1))))
+                except ValueError as e:
+                    return self._json(403 if str(e)=="not_channel_member" else 400, {"error": str(e)})
+            m = re.fullmatch(r"/api/messages/(\d+)/reask", u.path)
+            if m:
+                try:
+                    return self._json(202, room.reask_message(
+                        user, int(m.group(1)), str(data.get("participant_id", ""))))
+                except ValueError as e:
+                    return self._json(403 if str(e)=="not_channel_member" else 400, {"error": str(e)})
+            m = re.fullmatch(r"/api/channels/(\d+)/summary", u.path)
+            if m:
+                try:
+                    return self._json(200, room.summarize_channel(
+                        user, int(m.group(1)), count=data.get("count", 50),
+                        participant_id=data.get("participant_id") or None))
+                except ValueError as e:
+                    return self._json(403 if str(e)=="not_channel_member" else 400, {"error": str(e)})
+            if u.path == "/api/templates":
+                try:
+                    return self._json(201, {"template": room.create_template(
+                        user, data.get("name"), data.get("body"))})
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+            m = re.fullmatch(r"/api/templates/(\d+)/render", u.path)
+            if m:
+                try:
+                    return self._json(200, room.render_template(
+                        user, int(m.group(1)), data.get("values") or {}))
+                except ValueError as e:
+                    return self._json(404, {"error": str(e)})
             # 이하 주인만: 참여자 추가·토큰 발급·입력 중 취소
             if user.get("role") != "owner":
                 return self._json(403, {"error": "owner_only"})
@@ -1560,6 +2027,12 @@ def make_handler(room):
                     code = 403 if str(e) == "not_own_message" else \
                         404 if str(e) == "unknown_message" else 400
                     return self._json(code, {"error": str(e)})
+            m = re.fullmatch(r"/api/templates/(\d+)", u.path)
+            if m:
+                try:
+                    return self._json(200, room.delete_template(user, int(m.group(1))))
+                except ValueError as e:
+                    return self._json(404, {"error": str(e)})
             m = re.fullmatch(r"/api/channels/(\d+)/participants/([^/]+)", u.path)
             if m:
                 try:
@@ -1592,6 +2065,10 @@ def make_handler(room):
                         code = 403 if str(e) == "not_own_message" else \
                             404 if str(e) == "unknown_message" else 400
                         return self._json(code, {"error": str(e)})
+                m = re.fullmatch(r"/api/templates/(\d+)", u.path)
+                if m:
+                    return self._json(200, {"template": room.update_template(
+                        user, int(m.group(1)), data.get("name"), data.get("body"))})
                 if u.path == "/api/me/totp/setup":
                     return self._json(200, room.totp_setup(user, data))
                 if u.path == "/api/me/totp/confirm":

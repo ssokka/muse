@@ -5,13 +5,59 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.0.0"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.1"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
   localStorage.setItem("ai-room-visited", "1");
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+let deferredInstallPrompt = null;
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").then((reg) => {
+    if (reg.sync) reg.sync.register("ai-room-offline-queue").catch(() => {});
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data && e.data.type === "flush-offline-queue") flushOfflineQueue();
+  });
+}
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault(); deferredInstallPrompt = e;
+  const b = document.getElementById("install-btn"); if (b) b.hidden = false;
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  const b = document.getElementById("install-btn"); if (b) b.hidden = true;
+});
+// 9 오프라인 동기화: 오프라인 큐(localStorage), 재연결 시 순서대로 전송
+const OFFLINE_KEY = "ai-room-offline-queue";
+function offlineQueue() {
+  try { return JSON.parse(localStorage.getItem(OFFLINE_KEY) || "[]"); } catch (e) { return []; }
+}
+function saveOfflineQueue(q) {
+  localStorage.setItem(OFFLINE_KEY, JSON.stringify(q));
+  const el = document.getElementById("offline-queue-state");
+  if (el) { el.hidden = !q.length;
+    el.textContent = q.length ? `오프라인 대기 ${q.length}개 — 연결되면 자동으로 보냅니다.` : ""; }
+}
+function queueOffline(payload) {
+  const q = offlineQueue(); q.push(payload); saveOfflineQueue(q);
+}
+let flushingQueue = false;
+async function flushOfflineQueue() {
+  if (flushingQueue || !navigator.onLine) return;
+  flushingQueue = true;
+  try {
+    let q = offlineQueue();
+    while (q.length) {
+      await api("/api/messages", {method: "POST", body: JSON.stringify(q[0])});
+      q = q.slice(1); saveOfflineQueue(q);
+    }
+    if (typeof poll === "function" && me) await poll().catch(() => {});
+  } catch (e) { /* 아직 오프라인이면 큐에 남긴다 */ }
+  flushingQueue = false;
+}
+window.addEventListener("online", flushOfflineQueue);
+window.addEventListener("offline", () => saveOfflineQueue(offlineQueue()));
 
 async function api(path, opts) {
   const r = await fetch(path, Object.assign({headers: {"Content-Type": "application/json"}}, opts));
@@ -165,6 +211,27 @@ function renderMonitor(mon) {
   for (const row of rows) {
     const li = document.createElement("li"); li.textContent = row; ul.appendChild(li);
   }
+  const graph = $("usage-graph");
+  if (graph && mon.usage_series) {
+    graph.innerHTML = "";
+    const max = Math.max(1, ...mon.usage_series.map((d) => d.calls));
+    for (const d of mon.usage_series) {
+      const row = document.createElement("div"); row.className = "usage-row";
+      const label = document.createElement("span"); label.textContent = d.date.slice(5);
+      const bar = document.createElement("span"); bar.className = "usage-bar";
+      bar.style.width = Math.round(d.calls / max * 100) + "%";
+      const val = document.createElement("span");
+      val.textContent = `${d.calls}회·${d.tokens}토큰`;
+      row.append(label, bar, val); graph.appendChild(row);
+    }
+  }
+  const fl = $("free-limit-state");
+  if (fl && mon.free_limit) {
+    fl.textContent = mon.free_limit.auto_stopped
+      ? "무료 한도 도달로 AI 호출 자동 정지 중"
+      : `오늘 무료 사용 ${mon.free_limit.today_calls}/${mon.free_limit.free_daily_calls}회` +
+        ` · ${mon.free_limit.today_tokens}/${mon.free_limit.free_daily_tokens}토큰`;
+  }
 }
 
 function participantById(id) { return participants.find((p) => p.id === id) || allParticipants.find((p) => p.id === id); }
@@ -256,6 +323,36 @@ function renderMessage(m) {
     replyBtn.textContent = "답장";
     replyBtn.addEventListener("click", () => startReply(m));
     actions.appendChild(replyBtn);
+    if (m.author_role === "ai") {
+      const regenBtn = document.createElement("button");
+      regenBtn.type = "button"; regenBtn.className = "btn btn-ghost msg-action-btn";
+      regenBtn.textContent = "재생성";
+      regenBtn.addEventListener("click", async () => {
+        try { await api(`/api/messages/${m.id}/regenerate`, {method: "POST", body: "{}"}); await poll(); }
+        catch (err) { await floatingAlert("재생성하지 못했어요", err.message); }
+      });
+      const reaskBtn = document.createElement("button");
+      reaskBtn.type = "button"; reaskBtn.className = "btn btn-ghost msg-action-btn";
+      reaskBtn.textContent = "다른 AI 재질문";
+      reaskBtn.addEventListener("click", () => openReask(m));
+      actions.append(regenBtn, reaskBtn);
+    }
+    if ((m.attachments || []).length) {
+      const readBtn = document.createElement("button");
+      readBtn.type = "button"; readBtn.className = "btn btn-ghost msg-action-btn";
+      readBtn.textContent = "첨부 독해";
+      readBtn.addEventListener("click", async () => {
+        try {
+          const texts = [];
+          for (const att of m.attachments) {
+            const r = await api(`/api/attachments/${att.id}/text`);
+            texts.push(`${r.filename}: ${r.text || "(추출된 텍스트 없음)"}`);
+          }
+          await floatingAlert("첨부 독해", texts.join("\n\n").slice(0, 3000));
+        } catch (err) { await floatingAlert("첨부를 읽지 못했어요", err.message); }
+      });
+      actions.appendChild(readBtn);
+    }
     if (mine) {
       const editBtn = document.createElement("button");
       editBtn.type = "button"; editBtn.className = "btn btn-ghost msg-action-btn";
@@ -393,6 +490,8 @@ async function enter() {
   await loadChannels();
   await loadParticipants();
   await poll();
+  saveOfflineQueue(offlineQueue());
+  flushOfflineQueue();
   setInterval(poll, 3000);
   $("send-input").focus();
 }
@@ -506,10 +605,17 @@ $("send-form").addEventListener("submit", async (e) => {
         {method: "PATCH", body: JSON.stringify({body})});
       upsertMessage(r.message);
     } else {
-      await api("/api/messages", {method: "POST", body: JSON.stringify({
-        body, channel_id: currentChannelId,
+      const payload = {body, channel_id: currentChannelId,
         reply_to_id: replyTo ? replyTo.id : null,
-        attachment_ids: pendingAttachments.map((a) => a.id)})});
+        attachment_ids: pendingAttachments.map((a) => a.id)};
+      if (!navigator.onLine) { queueOffline(payload); }
+      else {
+        try { await api("/api/messages", {method: "POST", body: JSON.stringify(payload)}); }
+        catch (err) {
+          if (err.status) throw err;
+          queueOffline(payload); // 연결 실패면 오프라인 큐에 넣고 재연결 시 전송
+        }
+      }
       pendingAttachments = []; renderAttachChips();
     }
     clearReplyEdit();
@@ -977,3 +1083,96 @@ $("sessions-btn").addEventListener("click", async () => { const r=await api("/ap
 $("logout-others-btn").addEventListener("click", async () => { await api("/api/me/logout-others",{method:"POST",body:"{}"}); $("sessions-list").innerHTML="<li>다른 기기를 로그아웃했습니다.</li>"; });
 $("limits-save").addEventListener("click", async () => { await api("/api/settings/limits",{method:"POST",body:JSON.stringify({consecutive_limit:Number($("consecutive-limit").value)})}); });
 $("invite-link-btn").addEventListener("click", async () => { const cid=$("channel-select").value; const r=await api(`/api/channels/${cid}/invite-link`,{method:"POST",body:"{}"}); $("invite-link-out").textContent=location.origin+"/?invite="+r.invite_token; });
+
+// ---- 1.1.0 5단계: 요약·템플릿·재질문·설치·백업/복원·무료 한도 ----
+let reaskMessageId = null;
+function openReask(m) {
+  reaskMessageId = m.id;
+  const sel = $("reask-select"); sel.innerHTML = "";
+  for (const p of participants.filter((x) => x.role === "ai" && x.active && x.id !== m.author_id)) {
+    const opt = document.createElement("option");
+    opt.value = p.id; opt.textContent = `${p.name} @${p.mention_name || p.name}`;
+    sel.appendChild(opt);
+  }
+  $("reask-confirm").disabled = !sel.options.length;
+  $("reask-dialog").showModal();
+}
+$("reask-cancel").addEventListener("click", () => $("reask-dialog").close());
+$("reask-confirm").addEventListener("click", async () => {
+  try {
+    await api(`/api/messages/${reaskMessageId}/reask`,
+      {method: "POST", body: JSON.stringify({participant_id: $("reask-select").value})});
+    $("reask-dialog").close(); await poll();
+  } catch (err) { await floatingAlert("재질문하지 못했어요", err.message); }
+});
+$("summary-btn").addEventListener("click", async () => {
+  if (!currentChannelId) return;
+  try {
+    const r = await api(`/api/channels/${currentChannelId}/summary`,
+      {method: "POST", body: JSON.stringify({count: 50})});
+    await poll();
+    if (r.summary) await floatingAlert("대화 요약", r.summary.slice(0, 3000));
+  } catch (err) { await floatingAlert("요약하지 못했어요", err.message); }
+});
+async function loadTemplates() {
+  const data = await api("/api/templates");
+  const ul = $("templates-list"); ul.innerHTML = "";
+  for (const t of data.templates) {
+    const li = document.createElement("li");
+    const name = document.createElement("b"); name.textContent = t.name + " ";
+    const useBtn = document.createElement("button");
+    useBtn.type = "button"; useBtn.className = "btn btn-secondary"; useBtn.textContent = "사용";
+    useBtn.addEventListener("click", async () => {
+      const r = await api(`/api/templates/${t.id}/render`, {method: "POST", body: "{}"});
+      $("send-input").value = r.text;
+      $("templates-dialog").close(); $("send-input").focus();
+    });
+    const delBtn = document.createElement("button");
+    delBtn.type = "button"; delBtn.className = "btn btn-ghost"; delBtn.textContent = "삭제";
+    delBtn.addEventListener("click", async () => {
+      await api(`/api/templates/${t.id}`, {method: "DELETE"}); await loadTemplates();
+    });
+    li.append(name, useBtn, delBtn); ul.appendChild(li);
+  }
+}
+$("templates-btn").addEventListener("click", async () => {
+  await loadTemplates().catch(() => {}); $("templates-dialog").showModal();
+});
+$("templates-close").addEventListener("click", () => $("templates-dialog").close());
+$("template-save").addEventListener("click", async () => {
+  try {
+    await api("/api/templates", {method: "POST", body: JSON.stringify(
+      {name: $("template-name").value.trim(), body: $("template-body").value.trim()})});
+    $("template-name").value = ""; $("template-body").value = "";
+    await loadTemplates();
+  } catch (err) { await floatingAlert("템플릿을 저장하지 못했어요", err.message); }
+});
+$("install-btn").addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt["prompt"]();
+  await deferredInstallPrompt.userChoice.catch(() => {});
+  deferredInstallPrompt = null; $("install-btn").hidden = true;
+});
+$("free-limit-save").addEventListener("click", async () => {
+  try {
+    await api("/api/settings/limits", {method: "POST", body: JSON.stringify({
+      free_daily_calls: Number($("free-daily-calls").value),
+      free_daily_tokens: Number($("free-daily-tokens").value)})});
+    $("backup-state").textContent = "무료 한도를 저장했습니다.";
+  } catch (err) { $("backup-state").textContent = "무료 한도 저장 실패: " + err.message; }
+});
+$("backup-btn").addEventListener("click", () => { location.href = "/api/backup"; });
+$("restore-btn").addEventListener("click", async () => {
+  const file = $("restore-input").files[0];
+  if (!file) { $("backup-state").textContent = "복원 파일을 골라 주세요."; return; }
+  const ok = await floatingConfirm("복원 실행",
+    "지금 DB와 첨부를 백업 파일 내용으로 되돌릴까요?", "복원 실행");
+  if (!ok) return;
+  try {
+    const r = await fetch("/api/restore", {method: "POST", body: file});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || r.status);
+    $("backup-state").textContent = "복원했습니다. 새로고침합니다.";
+    location.reload();
+  } catch (err) { $("backup-state").textContent = "복원 실패: " + err.message; }
+});
