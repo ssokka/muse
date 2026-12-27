@@ -1,0 +1,24 @@
+# OCI + Docker + Tailscale 내부망 전용.
+# 외부 공개 포트 0개: 호스트 포트는 Tailscale 인터페이스 주소에만 바인딩한다.
+# 사용 전 TAILSCALE_IP에 서버의 Tailscale IP(100.x.x.x)를 넣는다. 비어 있으면 실행이 멈춘다.
+# OCI 인바운드는 전면 차단 상태를 유지한다(여기서 열지 않는다).
+services:
+  ai-room:
+    build: .
+    container_name: ai-room
+    restart: unless-stopped
+    environment:
+      AI_ROOM_HOST: "0.0.0.0"
+      AI_ROOM_PORT: "8080"
+      AI_ROOM_CONFIG: "/app/config.json"
+      AI_ROOM_DB: "/app/data/ai-room.db"
+    ports:
+      - "${TAILSCALE_IP:?TAILSCALE_IP에 Tailscale IP를 넣으세요}:8080:8080"
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz', timeout=5)"]
+      interval: 1m
+      timeout: 10s
+      retries: 3

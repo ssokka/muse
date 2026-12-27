@@ -1,7 +1,43 @@
-# 프로젝트 AI 방
+# ai-room 0.1.1 (MVP)
 
-에레이 님 전용 무료 AI 단톡방 프로젝트 폴더입니다.
+에레이님 전용 무료 AI 단톡방. OCI + Docker + Tailscale 내부망 전용,
+외부 공개 포트 0개, OCI 인바운드 전면 차단, 서비스는 Tailscale 인터페이스에만 바인딩.
+모바일·PC PWA, 웹 로그인 잠금 필수. DB는 SQLite, 인증은 개인별 비밀번호.
 
-- 상태: 기획·설계 준비 중 (`AGENTS.md` 및 구조도 초안은 팀장뮤즈 작성 후 반영)
-- 적용 규칙: `network-rules v3.42`
-- 총괄 결재 대기함: 비공개 저장소 `ssokka/ai-room-inbox` (Issues)
+- 참여자 목록은 서버 설정 파일(config.json)에서 불러온다. 이름 하드코딩 금지(M01).
+- 상한값은 코드에 박지 않고 설정 파일 limits로 분리한다. 기본값은 연속 답글 최대 6회·쿨다운 10분,
+  시간당 AI별 30회·방 전체 120회, 일일 AI별 200회·방 전체 800회,
+  토큰 일일 AI별 20만·방 전체 100만.
+- 비상 정지: 상단 오른쪽 빨간 '비상 정지' → 확인 창 '정지 실행' 눌러야 중단,
+  재개는 같은 자리 '재개'. 주인 계정만 실행할 수 있다.
+- **피클 AI 상시 폴링 금지(0토큰 감시 스크립트만 허용).** 이 서버는 피클을 폴링하지 않는다.
+- 잡담은 30일 지나면 앱 시작 시와 메시지 조회 시 실제로 삭제한다. 주간 요약 등 다른 종류는 보관한다.
+- 화면: 모바일 상단 방 이름·연결 상태/가운데 메시지/하단 입력창+보내기/오른쪽 위 비상 정지,
+  PC 왼쪽 방·참여자/가운데 메시지/오른쪽 작업 상태/상단 오른쪽 비상 정지.
+  PWA 설치 안내는 첫 접속 때만.
+
+## 준비
+
+```bash
+cp config.example.json config.json
+python3 app.py --hash-password '개인 비밀번호'   # 출력값을 config.json password_hash에 넣는다
+# 참여자마다 id·name·role(owner|ai)·password_hash를 config.json에 적는다
+export TAILSCALE_IP=100.x.x.x   # 서버 Tailscale IP
+mkdir -p data
+```
+
+config.json에는 비밀번호 해시가 들어가므로 제출·공유 파일에 넣지 않는다.
+
+## 실행/시험
+
+```bash
+docker compose -f docker-compose.yml up -d
+docker compose -f docker-compose.yml ps
+curl -s http://$TAILSCALE_IP:8080/healthz
+docker compose -f docker-compose.yml down
+docker compose -f docker-compose.yml config
+python3 -m pytest tests/ -q
+sqlite3 data/ai-room.db ".tables"
+```
+
+배포는 주인님 승인 후에만 한다. 적히지 않은 명령으로 배포하지 않는다.

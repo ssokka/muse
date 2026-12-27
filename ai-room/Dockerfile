@@ -1,0 +1,8 @@
+FROM python:3.12-slim
+WORKDIR /app
+COPY app.py safety_limits.py ./
+COPY static ./static
+RUN useradd -r -u 10001 airoom && mkdir -p /app/data && chown -R airoom /app
+USER airoom
+EXPOSE 8080
+CMD ["python3", "app.py"]

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 단톡방</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg">
+<meta name="theme-color" content="#1f2937">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<!-- 로그인 잠금: 개인별 비밀번호. 로그인 전에는 방 화면을 보여주지 않는다. -->
+<section id="login">
+  <h1 id="login-title">AI 단톡방</h1>
+  <label>아이디 <input id="login-id" autocomplete="username"></label>
+  <label>비밀번호 <input id="login-pw" type="password" autocomplete="current-password"></label>
+  <!-- 버튼: 로그인 화면 가운데 아래 '로그인', 아이디·비밀번호 입력 후 눌러 실행 -->
+  <button id="login-btn" type="button">로그인</button>
+  <p id="login-error" role="alert"></p>
+</section>
+
+<div id="room" hidden>
+  <header>
+    <span id="room-name">AI 단톡방</span>
+    <span id="conn">연결 확인 중</span>
+    <!-- 버튼: 상단 오른쪽 빨간 '비상 정지'(정지 중에는 같은 자리 '재개'),
+         주인 계정만 실행 가능, 누르면 확인 창이 뜨고 '정지 실행'을 눌러야 중단(M05) -->
+    <button id="stop-btn" type="button">비상 정지</button>
+  </header>
+  <aside id="side">
+    <h2>참여자</h2>
+    <ul id="participants"></ul>
+  </aside>
+  <main id="messages" aria-live="polite"></main>
+  <aside id="status">
+    <h2>작업 상태</h2>
+    <p id="stop-state">정상</p>
+    <p>피클 AI 상시 폴링 금지(0토큰 감시 스크립트만 허용)</p>
+  </aside>
+  <form id="send-form">
+    <input id="send-input" placeholder="메시지 입력" autocomplete="off">
+    <!-- 버튼: 하단 입력창 오른쪽 '보내기', 입력 내용이 있을 때 눌러 전송 -->
+    <button id="send-btn" type="submit">보내기</button>
+  </form>
+</div>
+
+<!-- 비상 정지 확인 창: '정지 실행'을 눌러야 중단, '취소'는 아무것도 하지 않음 -->
+<dialog id="stop-dialog">
+  <p>AI 답글을 모두 중단할까요?</p>
+  <button id="stop-confirm" type="button">정지 실행</button>
+  <button id="stop-cancel" type="button">취소</button>
+</dialog>
+
+<p id="pwa-hint" hidden>홈 화면에 추가하면 앱처럼 쓸 수 있어요.</p>
+<script src="/static/app.js"></script>
+</body>
+</html>
