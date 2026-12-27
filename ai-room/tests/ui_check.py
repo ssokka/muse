@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Playwright 헤드리스 자동 화면·클릭 검증 (로컬 전용, center 상시 프로세스 없음).
+
+사용법:
+    python3 tests/ui_check.py            # 임시 서버·임시 계정으로 전체 점검
+    python3 tests/ui_check.py --strict   # 미구현(SKIP) 항목도 실패로 처리 (0.4.1 이후)
+    python3 tests/ui_check.py --base-url http://127.0.0.1:8080 --user owner --password ...
+
+- Playwright/cryptography가 없으면 ai-room/.venv-ui 가상환경을 만들어 그 안에서
+  설치·실행한다 (시스템에 설치하지 않음).
+- 기본값은 임시 config/DB로 로컬 서버를 띄우므로 실제 데이터·비밀값을 건드리지
+  않고, 스크린샷에도 임시 계정 화면만 담긴다.
+- 점검: 데스크톱 1280px·모바일 390px 스크린샷, 로그인, 참여자 관리(설정 창)
+  열기/취소(닫기)/저장, '+ 초대' 모달 탭 전환(있을 때), 전체 설정 창,
+  @전체·개별 @멘션 자동완성, 가로 스크롤 0, 모달이 화면 안에 있는지.
+- 아직 없는 기능('+ 초대' 모달, @전체)은 SKIP으로 보고한다. --strict면 실패다.
+- 어머니뮤즈 검증 단계에서는 이 스크립트 실행 결과(PASS/FAIL/SKIP)를 필수로
+  포함하고, FAIL 항목은 배포 전에 수정한다.
+"""
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS = []  # (상태, 이름, 상세)
+
+
+def report(status, name, detail=""):
+    RESULTS.append((status, name, detail))
+    print(f"[{status}] {name}" + (f" — {detail}" if detail else ""), flush=True)
+
+
+def bootstrap():
+    """playwright가 없으면 .venv-ui를 만들어 그 파이썬으로 다시 실행한다."""
+    try:
+        import playwright  # noqa: F401
+        import cryptography  # noqa: F401
+        return
+    except ImportError:
+        pass
+    if os.environ.get("AI_ROOM_UI_BOOTSTRAPPED") == "1":
+        raise SystemExit("playwright/cryptography 설치 후에도 불러오지 못했습니다.")
+    venv = ROOT / ".venv-ui"
+    py = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not py.exists():
+        subprocess.check_call([sys.executable, "-m", "venv", str(venv)])
+    subprocess.check_call([str(py), "-m", "pip", "install", "-q",
+                           "playwright", "-r", str(ROOT / "requirements.txt")])
+    env = dict(os.environ, AI_ROOM_UI_BOOTSTRAPPED="1")
+    raise SystemExit(subprocess.call([str(py), __file__, *sys.argv[1:]], env=env))
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def start_temp_server():
+    """임시 config/DB로 app.py를 띄우고 (base_url, 프로세스)를 돌려준다."""
+    sys.path.insert(0, str(ROOT))
+    from app import hash_password
+    tmp = tempfile.mkdtemp(prefix="ai-room-ui-")
+    cfg = {"room_name": "UI 검증방", "typing_timeout_sec": 60, "participants": [
+        {"id": "owner", "name": "주인", "role": "owner", "mention_name": "주인",
+         "password_hash": hash_password("ui-check-pw")},
+        {"id": "alpha", "name": "알파", "role": "ai", "kind": "bridge",
+         "mention_name": "알파", "password_hash": hash_password("ui-check-pw")},
+        {"id": "beta", "name": "베타", "role": "ai", "kind": "bridge",
+         "mention_name": "베타", "password_hash": hash_password("ui-check-pw")},
+    ]}
+    cfg_path = Path(tmp) / "config.json"
+    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    port = free_port()
+    env = dict(os.environ, AI_ROOM_SECRET="ui-check-only-secret")
+    proc = subprocess.Popen(
+        [sys.executable, str(ROOT / "app.py"), "--host", "127.0.0.1",
+         "--port", str(port), "--config", str(cfg_path),
+         "--db", str(Path(tmp) / "db.sqlite")],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(100):
+        try:
+            with urllib.request.urlopen(base + "/healthz", timeout=1) as r:
+                if r.status == 200:
+                    return base, proc
+        except Exception:
+            time.sleep(0.1)
+    proc.terminate()
+    raise SystemExit("임시 서버가 뜨지 않았습니다.")
+
+
+def chrome_path():
+    if os.environ.get("AI_ROOM_CHROME"):
+        return os.environ["AI_ROOM_CHROME"]
+    cache = Path.home() / ".cache" / "ms-playwright"
+    hits = sorted(cache.glob("chromium*/chrome-linux*/chrome")) + \
+        sorted(cache.glob("chromium*/chrome-linux*/headless_shell"))
+    return str(hits[-1]) if hits else None
+
+
+def launch(pw):
+    exe = chrome_path()
+    try:
+        return pw.chromium.launch(executable_path=exe) if exe else pw.chromium.launch()
+    except Exception:
+        subprocess.check_call([sys.executable, "-m", "playwright",
+                               "install", "chromium"])
+        return pw.chromium.launch()
+
+
+def no_h_scroll(page, label):
+    w = page.evaluate("""() => ({inner: window.innerWidth,
+        doc: document.documentElement.scrollWidth,
+        body: document.body ? document.body.scrollWidth : 0})""")
+    ok = max(w["doc"], w["body"]) <= w["inner"] + 1
+    report("PASS" if ok else "FAIL", f"{label} 가로 스크롤 0",
+           f"inner={w['inner']} doc={w['doc']} body={w['body']}")
+    return ok
+
+
+def dialog_inside(page, selector, label):
+    box = page.locator(selector).bounding_box()
+    vw = page.evaluate("() => window.innerWidth")
+    ok = bool(box) and box["x"] >= -1 and box["x"] + box["width"] <= vw + 1
+    report("PASS" if ok else "FAIL", f"{label} 모달 화면 안",
+           f"x={box['x']:.0f} w={box['width']:.0f} vw={vw}" if box else "모달 없음")
+    return ok
+
+
+def check_viewport(browser, base, user, password, label, width, height, shots):
+    page = browser.new_page(viewport={"width": width, "height": height})
+    page.set_default_timeout(10000)
+    page.goto(base, wait_until="networkidle")
+    page.screenshot(path=str(shots / f"{label}-login.png"))
+    page.fill("#login-id", user)
+    page.fill("#login-pw", password)
+    page.click("#login-btn")
+    try:
+        page.wait_for_selector("#room:not([hidden])", timeout=5000)
+        report("PASS", f"{label} 로그인")
+    except Exception:
+        report("FAIL", f"{label} 로그인", page.inner_text("#login-error"))
+        page.close()
+        return
+    page.wait_for_timeout(500)
+    page.screenshot(path=str(shots / f"{label}-room.png"))
+    no_h_scroll(page, label)
+
+    # 전체 설정 창 + 참여자 관리 열기/저장/취소(닫기)
+    page.click("#settings-btn")
+    page.wait_for_selector("#settings-dialog[open]", timeout=5000)
+    page.screenshot(path=str(shots / f"{label}-settings.png"))
+    dialog_inside(page, "#settings-dialog", label)
+    no_h_scroll(page, f"{label} 설정")
+    items = page.locator("#admin-list .admin-item")
+    if items.count():
+        items.nth(1 if items.count() > 1 else 0).click()  # 참여자 선택
+        page.click("#pf-save")  # 값 변경 없이 저장 (임시 DB라 안전)
+        page.wait_for_timeout(700)
+        err = page.inner_text("#admin-error").strip()
+        report("FAIL" if err else "PASS", f"{label} 참여자 저장", err)
+    else:
+        report("FAIL", f"{label} 참여자 목록", "admin-item 없음")
+    page.click("#settings-close")  # 취소/닫기
+    page.wait_for_timeout(300)
+    closed = page.evaluate("() => !document.querySelector('#settings-dialog').open")
+    report("PASS" if closed else "FAIL", f"{label} 설정 창 닫기(취소)")
+
+    # '+ 초대' 모달 + 탭 전환 (0.4.1 기능: 없으면 SKIP)
+    invite = page.get_by_role("button", name="+ 초대")
+    if invite.count():
+        invite.first.click()
+        page.wait_for_timeout(500)
+        page.screenshot(path=str(shots / f"{label}-invite.png"))
+        tabs = page.locator("[role='tab']")
+        for i in range(tabs.count()):
+            tabs.nth(i).click()
+            page.wait_for_timeout(200)
+        report("PASS", f"{label} + 초대 모달 탭 전환", f"탭 {tabs.count()}개")
+        no_h_scroll(page, f"{label} 초대")
+        cancel = page.get_by_role("button", name="취소")
+        if cancel.count():
+            cancel.first.click()
+        else:
+            page.keyboard.press("Escape")
+        page.wait_for_timeout(300)
+    else:
+        report("SKIP", f"{label} + 초대 모달 탭 전환", "아직 없음(0.4.1)")
+
+    # 개별 @멘션 자동완성
+    page.fill("#send-input", "@")
+    page.wait_for_timeout(400)
+    box = page.locator("#mention-box .mention-item")
+    if box.count():
+        page.screenshot(path=str(shots / f"{label}-mention.png"))
+        box.first.click()
+        val = page.input_value("#send-input")
+        report("PASS" if val.startswith("@") and len(val) > 2 else "FAIL",
+               f"{label} 개별 @멘션 자동완성", val)
+    else:
+        report("FAIL", f"{label} 개별 @멘션 자동완성", "자동완성 항목 없음")
+
+    # @전체 자동완성 (0.4.1 기능: 없으면 SKIP)
+    page.fill("#send-input", "@전체")
+    page.wait_for_timeout(400)
+    texts = page.locator("#mention-box .mention-item").all_inner_texts()
+    if any("전체" in t for t in texts):
+        report("PASS", f"{label} @전체 자동완성", ", ".join(texts))
+    else:
+        report("SKIP", f"{label} @전체 자동완성", "아직 없음(0.4.1)")
+    page.fill("#send-input", "")
+    no_h_scroll(page, f"{label} 최종")
+    page.close()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--strict", action="store_true", help="SKIP도 실패로 처리")
+    ap.add_argument("--base-url", help="이미 떠 있는 서버 주소 (없으면 임시 서버)")
+    ap.add_argument("--user", default="owner")
+    ap.add_argument("--password", default="ui-check-pw")
+    ap.add_argument("--shots", default=str(ROOT / "tests" / "screenshots"))
+    args = ap.parse_args()
+    bootstrap()
+    shots = Path(args.shots)
+    shots.mkdir(parents=True, exist_ok=True)
+    proc = None
+    base = args.base_url
+    if not base:
+        base, proc = start_temp_server()
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = launch(pw)
+            for label, w, h in (("desktop", 1280, 800), ("mobile", 390, 844)):
+                try:
+                    check_viewport(browser, base, args.user, args.password,
+                                   label, w, h, shots)
+                except Exception as e:  # 한 화면 실패가 나머지 점검을 막지 않게
+                    report("FAIL", f"{label} 점검 중단",
+                           str(e).splitlines()[0][:200])
+            browser.close()
+    finally:
+        if proc:
+            proc.terminate()
+    fails = [r for r in RESULTS if r[0] == "FAIL"]
+    skips = [r for r in RESULTS if r[0] == "SKIP"]
+    print(f"\n결과: PASS {sum(1 for r in RESULTS if r[0]=='PASS')} · "
+          f"FAIL {len(fails)} · SKIP {len(skips)} · 스크린샷 {shots}")
+    if fails or (args.strict and skips):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
