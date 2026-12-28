@@ -21,7 +21,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "1.1.7"
+VERSION = "1.1.8"
 CHANGELOG = "재생성·다른 AI 재질문·요약·첨부 독해·템플릿·사용량 그래프와 무료 한도 자동 멈춤·백업/복원·PWA 설치·오프라인 동기화를 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
@@ -233,6 +233,7 @@ class Room:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS login_history(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,ok INTEGER,ts REAL,device TEXT);
             CREATE TABLE IF NOT EXISTS recovery_codes(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,code_hash TEXT,used INTEGER DEFAULT 0,created REAL);
+            CREATE TABLE IF NOT EXISTS pinned_messages(channel_id INTEGER PRIMARY KEY,message_id INTEGER,pinned_by TEXT,ts REAL);
             CREATE TABLE IF NOT EXISTS read_state(user_id TEXT,channel_id INTEGER,last_read_id INTEGER DEFAULT 0,PRIMARY KEY(user_id,channel_id));
             CREATE TABLE IF NOT EXISTS invite_links(id INTEGER PRIMARY KEY AUTOINCREMENT,token_hash TEXT,channel_id INTEGER,expires REAL,used_by TEXT,created REAL);
             CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY AUTOINCREMENT,owner_id TEXT NOT NULL,name TEXT NOT NULL,body TEXT NOT NULL,created REAL NOT NULL,updated REAL NOT NULL);
@@ -439,7 +440,7 @@ class Room:
                 v=int(data[k])
                 if v<0: raise ValueError("bad_"+k)
                 self.limits[k]=v; self._set_state(k,str(v))
-        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.7)
+        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.8)
         return self.limits_settings()
 
     def user_for_token(self, token):
@@ -700,13 +701,42 @@ class Room:
                     "AND m.author_id != 'system' AND COALESCE(m.kind,'chat') != 'system' "
                     "GROUP BY m.channel_id", (user["id"],user["id"],user["id"])):
                     unread[cid]=n
+        pinned={}
+        with self._db() as c:
+            for cid,mid,body in c.execute(
+                "SELECT p.channel_id,p.message_id,m.body FROM pinned_messages p "
+                "JOIN messages m ON m.id=p.message_id WHERE m.deleted_at IS NULL"):
+                pinned[cid]={"message_id":mid,"preview":(body or "")[:50]}
         out=[{"id":r["id"],"name":r["name"],"is_default":bool(r["is_default"]),
+              "pinned":pinned.get(r["id"]),
               "member_ids":members.get(r["id"],[]),
               "unread":unread.get(r["id"],0),
               "member_count":len(members.get(r["id"],[]))} for r in rows]
         if user is not None and user.get("role") != "owner":
             out=[c for c in out if user["id"] in c["member_ids"]]
         return out
+
+    def set_pin(self, user, channel_id, message_id):
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM channel_participants WHERE channel_id=? AND participant_id=?",
+                             (channel_id,user["id"])).fetchone() and user.get("role")!="owner":
+                raise ValueError("not_channel_member")
+            row=c.execute("SELECT body FROM messages WHERE id=? AND channel_id=? AND deleted_at IS NULL",
+                          (message_id,channel_id)).fetchone()
+            if not row:
+                raise ValueError("unknown_message")
+            c.execute("INSERT INTO pinned_messages(channel_id,message_id,pinned_by,ts) VALUES(?,?,?,?) "
+                      "ON CONFLICT(channel_id) DO UPDATE SET message_id=excluded.message_id,pinned_by=excluded.pinned_by,ts=excluded.ts",
+                      (channel_id,message_id,user["id"],time.time()))
+        return {"channel_id":channel_id,"pinned":{"message_id":message_id,"preview":(row[0] or "")[:50]}}
+
+    def clear_pin(self, user, channel_id):
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM channel_participants WHERE channel_id=? AND participant_id=?",
+                             (channel_id,user["id"])).fetchone() and user.get("role")!="owner":
+                raise ValueError("not_channel_member")
+            c.execute("DELETE FROM pinned_messages WHERE channel_id=?",(channel_id,))
+        return {"channel_id":channel_id,"pinned":None}
 
     def mark_read(self, user, channel_id):
         with self._db() as c:
@@ -1606,7 +1636,7 @@ class Room:
             self._post_system("무료 한도에 도달해 AI 호출을 자동으로 멈췄습니다. "
                               "주인이 재개하거나 한도를 올리면 다시 쓸 수 있습니다.")
         elif not reached and getattr(self, "auto_stopped", False):
-            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.7)
+            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.8)
             self.auto_stopped = False
             self._set_state("auto_stopped", "0")
             self._post_system("무료 한도 사용량이 한도 아래로 내려가 AI 호출을 다시 시작합니다.")
@@ -2018,6 +2048,14 @@ def make_handler(room):
                         user, int(m.group(1)), data.get("values") or {}))
                 except ValueError as e:
                     return self._json(404, {"error": str(e)})
+            m = re.fullmatch(r"/api/channels/(\d+)/pin", u.path)
+            if m:
+                try:
+                    if data.get("message_id"):
+                        return self._json(200, room.set_pin(user, int(m.group(1)), int(data["message_id"])))
+                    return self._json(200, room.clear_pin(user, int(m.group(1))))
+                except ValueError as e:
+                    return self._json(403 if str(e)=="not_channel_member" else 404, {"error": str(e)})
             m = re.fullmatch(r"/api/channels/(\d+)/read", u.path)
             if m:
                 return self._json(200, room.mark_read(user, int(m.group(1))))

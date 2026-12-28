@@ -23,8 +23,8 @@ body[data-screen="room"] #login { display: none; }
 #login-btn:hover, #send-btn:hover { background: #4170e6; }
 #login-error { color: #ffb4ab; margin: 0; min-height: 1em; font-size: 14px; }
 #room { display: grid; height: 100dvh;
-  grid-template-rows: auto 1fr auto auto; grid-template-columns: 1fr;
-  grid-template-areas: "head" "msgs" "typing" "send"; }
+  grid-template-rows: auto auto 1fr auto auto; grid-template-columns: 1fr;
+  grid-template-areas: "head" "pin" "msgs" "typing" "send"; }
 header { grid-area: head; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 10px 14px; background: #191b22; border-bottom: 1px solid #434654; }
 #room-name { font-weight: 700; font-size: 17px; }
@@ -97,7 +97,7 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
   border-radius: 10px; padding: 10px 16px; }
 @media (min-width: 1024px) {
   #room { grid-template-columns: var(--side-width,260px) 8px 1fr 8px var(--status-width,300px);
-    grid-template-areas: "head head head head head" "side sidediv msgs statusdiv status" "side sidediv typing statusdiv status" "side sidediv send statusdiv status"; }
+    grid-template-areas: "head head head head head" "side sidediv pin statusdiv status" "side sidediv msgs statusdiv status" "side sidediv typing statusdiv status" "side sidediv send statusdiv status"; }
   #side { display: block; grid-area: side; border-right: 1px solid #434654; }
   #status { display: block; grid-area: status; border-left: 1px solid #434654; }
   #status.open { position: static; width: auto; box-shadow: none; }
@@ -323,3 +323,9 @@ header { position: relative; z-index: 30; }
 
 #unread-total{display:none;background:#dc2626;color:#fff;border-radius:999px;min-width:20px;height:20px;padding:0 6px;font-size:12px;font-weight:700;align-items:center;justify-content:center;vertical-align:middle}
 @media(max-width:1023px){#unread-total:not([hidden]){display:inline-flex}}
+
+.msg-actions{display:flex;align-items:center;gap:4px}
+.pin-btn{margin-left:auto}
+#pin-bar{grid-area:pin;padding:6px 12px;background:#1d1f27;border-bottom:1px solid #434654}
+#pin-bar-btn{width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin-highlight{outline:2px solid #facc15;border-radius:8px}

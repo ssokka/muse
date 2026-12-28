@@ -1,0 +1,2 @@
+- [x] 데스크톱 고정 줄과 고정 버튼 (근거: desktop-pin.png)
+- [x] 모바일 고정 줄 (근거: mobile-pin.png)

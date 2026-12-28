@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.7"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.8"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -412,11 +412,29 @@ function renderMessage(m) {
         if (!ok) return;
         try {
           const r = await api(`/api/messages/${m.id}`, {method: "DELETE"});
-          upsertMessage(r.message);
+          upsertMessage(r.message); await loadChannels().catch(() => {});
         } catch (err) { await floatingAlert("삭제하지 못했어요", err.message); }
       });
       actions.append(editBtn, delBtn);
     }
+    const curCh = channels.find((c) => c.id === currentChannelId);
+    const isPinned = curCh && curCh.pinned && curCh.pinned.message_id === m.id;
+    const pinBtn = document.createElement("button");
+    pinBtn.type = "button"; pinBtn.className = "btn btn-ghost msg-action-btn pin-btn";
+    pinBtn.textContent = isPinned ? "고정 해제" : "고정";
+    pinBtn.addEventListener("click", async () => {
+      try {
+        await api(`/api/channels/${currentChannelId}/pin`, {method: "POST",
+          body: JSON.stringify(isPinned ? {} : {message_id: m.id})});
+        await loadChannels(); renderPinBar();
+        document.querySelectorAll(".msg-row").forEach((r) => {
+          const id = Number(r.dataset.messageId);
+          const b = r.querySelector(".pin-btn");
+          if (b) b.textContent = (!isPinned && id === m.id) ? "고정 해제" : "고정";
+        });
+      } catch (err) { await floatingAlert("고정하지 못했어요", err.message); }
+    });
+    actions.appendChild(pinBtn);
     wrap.appendChild(actions);
   }
   row.appendChild(wrap);
@@ -466,6 +484,17 @@ $("reply-cancel-btn").addEventListener("click", () => {
   clearReplyEdit(); $("send-input").value = "";
 });
 
+function renderPinBar() {
+  const cur = channels.find((c) => c.id === currentChannelId);
+  const bar = $("pin-bar");
+  if (!cur || !cur.pinned) { bar.hidden = true; return; }
+  bar.hidden = false;
+  $("pin-bar-btn").textContent = "고정: " + cur.pinned.preview;
+  $("pin-bar-btn").onclick = () => {
+    const el = document.querySelector(`[data-message-id="${cur.pinned.message_id}"]`);
+    if (el) { el.scrollIntoView({behavior: "smooth", block: "center"}); el.classList.add("pin-highlight"); setTimeout(() => el.classList.remove("pin-highlight"), 1500); }
+  };
+}
 function renderUnreadTotal() {
   const total = channels.reduce((sum, c) => sum + (c.unread || 0), 0);
   const el = $("unread-total");
@@ -488,7 +517,7 @@ async function loadChannels() {
     sel.appendChild(opt);
   }
   const cur = channels.find((c) => c.id === currentChannelId);
-  renderUnreadTotal();
+  renderUnreadTotal(); renderPinBar();
   const owner = me && me.role === "owner";
   $("channel-add-btn").hidden = !owner;
   // 기본 채널은 삭제할 수 없으므로 삭제 버튼을 숨긴다
