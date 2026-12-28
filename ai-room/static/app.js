@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.8"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.9"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -360,9 +360,37 @@ function renderMessage(m) {
     bubble.appendChild(a);
   }
   wrap.appendChild(bubble);
+  if (!m.deleted && (m.reactions || []).length) {
+    const rrow = document.createElement("div"); rrow.className = "reactions-row";
+    for (const r of m.reactions) {
+      if (!r.count) continue;
+      const chip = document.createElement("span"); chip.className = "reaction-chip";
+      chip.textContent = `${r.emoji} ${r.count}`;
+      chip.title = r.names.join(", ");
+      rrow.appendChild(chip);
+    }
+    if (rrow.children.length) wrap.appendChild(rrow);
+  }
   if (!system && !m.deleted) { // 0.9.0 답장·자기 메시지 수정/삭제
     const actions = document.createElement("div");
     actions.className = "msg-actions";
+    const reactBtn = document.createElement("button");
+    reactBtn.type = "button"; reactBtn.className = "btn btn-ghost msg-action-btn react-btn";
+    reactBtn.textContent = "반응";
+    const picker = document.createElement("span"); picker.className = "reaction-picker"; picker.hidden = true;
+    for (const emoji of ["👍","❤️","😂","🎉","👀"]) {
+      const eb = document.createElement("button");
+      eb.type = "button"; eb.className = "btn btn-ghost reaction-emoji"; eb.textContent = emoji;
+      eb.addEventListener("click", async () => {
+        try {
+          const r = await api(`/api/messages/${m.id}/reactions`, {method: "POST", body: JSON.stringify({emoji})});
+          upsertMessage(r.message);
+        } catch (err) { await floatingAlert("반응하지 못했어요", err.message); }
+      });
+      picker.appendChild(eb);
+    }
+    reactBtn.addEventListener("click", () => { picker.hidden = !picker.hidden; });
+    actions.append(reactBtn, picker);
     const replyBtn = document.createElement("button");
     replyBtn.type = "button"; replyBtn.className = "btn btn-ghost msg-action-btn";
     replyBtn.textContent = "답장";

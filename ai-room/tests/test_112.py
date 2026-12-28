@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.8"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.9"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -40,3 +40,9 @@ class PinTest(unittest.TestCase):
         app=(ROOT/"app.py").read_text(); js=(ROOT/"static/app.js").read_text()
         self.assertIn("pinned_messages",app); self.assertIn("def set_pin",app); self.assertIn("def clear_pin",app)
         self.assertIn("pin-bar",js); self.assertIn("고정 해제",js)
+
+class ReactionTest(unittest.TestCase):
+    def test_reaction(self):
+        app=(ROOT/"app.py").read_text(); js=(ROOT/"static/app.js").read_text()
+        self.assertIn("def toggle_reaction",app); self.assertIn("reactions",app)
+        for e in ("👍","❤️","😂","🎉","👀"): self.assertIn(e,js)

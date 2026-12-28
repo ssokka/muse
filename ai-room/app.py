@@ -21,7 +21,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "1.1.8"
+VERSION = "1.1.9"
 CHANGELOG = "재생성·다른 AI 재질문·요약·첨부 독해·템플릿·사용량 그래프와 무료 한도 자동 멈춤·백업/복원·PWA 설치·오프라인 동기화를 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
@@ -233,6 +233,7 @@ class Room:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS login_history(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,ok INTEGER,ts REAL,device TEXT);
             CREATE TABLE IF NOT EXISTS recovery_codes(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,code_hash TEXT,used INTEGER DEFAULT 0,created REAL);
+            CREATE TABLE IF NOT EXISTS reactions(message_id INTEGER,participant_id TEXT,emoji TEXT,ts REAL,PRIMARY KEY(message_id,participant_id,emoji));
             CREATE TABLE IF NOT EXISTS pinned_messages(channel_id INTEGER PRIMARY KEY,message_id INTEGER,pinned_by TEXT,ts REAL);
             CREATE TABLE IF NOT EXISTS read_state(user_id TEXT,channel_id INTEGER,last_read_id INTEGER DEFAULT 0,PRIMARY KEY(user_id,channel_id));
             CREATE TABLE IF NOT EXISTS invite_links(id INTEGER PRIMARY KEY AUTOINCREMENT,token_hash TEXT,channel_id INTEGER,expires REAL,used_by TEXT,created REAL);
@@ -440,7 +441,7 @@ class Room:
                 v=int(data[k])
                 if v<0: raise ValueError("bad_"+k)
                 self.limits[k]=v; self._set_state(k,str(v))
-        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.8)
+        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.9)
         return self.limits_settings()
 
     def user_for_token(self, token):
@@ -914,6 +915,32 @@ class Room:
                  "mime": r["mime"],
                  "download_url": f"/api/attachments/{r['id']}"} for r in rows]
 
+    def _reactions_for(self, mid):
+        with self._db() as c:
+            rows=c.execute("SELECT emoji,participant_id FROM reactions WHERE message_id=? ORDER BY ts",(mid,)).fetchall()
+        grouped={}
+        for r in rows:
+            name=self.participants.get(r["participant_id"],{}).get("name",r["participant_id"])
+            grouped.setdefault(r["emoji"],[]).append(name)
+        return [{"emoji":e,"count":len(names),"names":names} for e,names in grouped.items()]
+
+    def toggle_reaction(self, user, mid, emoji):
+        if emoji not in ("👍","❤️","😂","🎉","👀"):
+            raise ValueError("bad_emoji")
+        with self._db() as c:
+            row=c.execute("SELECT channel_id,deleted_at FROM messages WHERE id=?",(mid,)).fetchone()
+            if not row or row["deleted_at"]:
+                raise ValueError("unknown_message")
+            if not c.execute("SELECT 1 FROM channel_participants WHERE channel_id=? AND participant_id=?",
+                             (row["channel_id"],user["id"])).fetchone() and user.get("role")!="owner":
+                raise ValueError("not_channel_member")
+            cur=c.execute("DELETE FROM reactions WHERE message_id=? AND participant_id=? AND emoji=?",
+                          (mid,user["id"],emoji))
+            if not cur.rowcount:
+                c.execute("INSERT INTO reactions VALUES(?,?,?,?)",(mid,user["id"],emoji,time.time()))
+            c.execute("UPDATE messages SET updated_at=? WHERE id=?",(time.time(),mid))
+        return self._message(mid)
+
     def _row(self, row):
         author = self.participants.get(row["author_id"], {})
         keys = row.keys()
@@ -944,6 +971,7 @@ class Room:
                 "edited_at": row["edited_at"] if "edited_at" in keys else None,
                 "edited": bool(row["edited_at"]) if "edited_at" in keys else False,
                 "deleted": deleted,
+                "reactions": [] if deleted else self._reactions_for(row["id"]),
                 "attachments": [] if deleted else self._attachments_for(row["id"])}
 
     # ---- 0.9.0 자기 메시지 수정·삭제 ----
@@ -1636,7 +1664,7 @@ class Room:
             self._post_system("무료 한도에 도달해 AI 호출을 자동으로 멈췄습니다. "
                               "주인이 재개하거나 한도를 올리면 다시 쓸 수 있습니다.")
         elif not reached and getattr(self, "auto_stopped", False):
-            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.8)
+            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.9)
             self.auto_stopped = False
             self._set_state("auto_stopped", "0")
             self._post_system("무료 한도 사용량이 한도 아래로 내려가 AI 호출을 다시 시작합니다.")
@@ -2048,6 +2076,12 @@ def make_handler(room):
                         user, int(m.group(1)), data.get("values") or {}))
                 except ValueError as e:
                     return self._json(404, {"error": str(e)})
+            m = re.fullmatch(r"/api/messages/(\d+)/reactions", u.path)
+            if m:
+                try:
+                    return self._json(200, {"message": room.toggle_reaction(user, int(m.group(1)), str(data.get("emoji","")))})
+                except ValueError as e:
+                    return self._json(403 if str(e)=="not_channel_member" else 400, {"error": str(e)})
             m = re.fullmatch(r"/api/channels/(\d+)/pin", u.path)
             if m:
                 try:
