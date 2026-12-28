@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.11"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.12"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -466,6 +466,11 @@ function renderMessage(m) {
     wrap.appendChild(actions);
   }
   row.appendChild(wrap);
+  let pressTimer = null;
+  row.addEventListener("touchstart", () => {
+    pressTimer = setTimeout(() => row.classList.add("show-actions"), 500);
+  }, {passive: true});
+  row.addEventListener("touchend", () => clearTimeout(pressTimer));
   return row;
 }
 
@@ -485,7 +490,11 @@ function appendMessage(m) {
       {year: "numeric", month: "long", day: "numeric", weekday: "long"});
     $("messages").appendChild(div);
   }
-  $("messages").appendChild(renderMessage(m));
+  const el = renderMessage(m);
+  const prev = $("messages").lastElementChild;
+  if (prev && prev.dataset.authorId === m.author_id && m.kind !== "system") el.classList.add("grouped");
+  el.dataset.authorId = m.author_id;
+  $("messages").appendChild(el);
 }
 
 // 0.9.0 답장·수정 상태 표시줄

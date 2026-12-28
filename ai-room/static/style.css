@@ -352,3 +352,16 @@ header{display:flex;flex-direction:column;gap:4px}
   #search-row[hidden]{display:none}
   #search-input-mobile{flex:1}
 }
+
+/* 1.1.12 메시지 다듬기 */
+.msg-row.grouped .msg-meta{display:none}
+.msg-row.grouped .avatar{visibility:hidden}
+.msg-actions{opacity:0;transition:opacity .15s}
+.msg-row:hover .msg-actions,.msg-row.show-actions .msg-actions,.msg-row:focus-within .msg-actions{opacity:1}
+@media(max-width:1023px){
+  .msg-row{max-width:85%}
+  .msg-row.mine{align-self:flex-end}
+  .msg-row:not(.mine):not(.system){align-self:flex-start}
+  .msg-actions{opacity:0}
+  .msg-row.show-actions .msg-actions{opacity:1}
+}

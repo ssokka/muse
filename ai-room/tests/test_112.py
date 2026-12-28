@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.11"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.12"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -56,3 +56,9 @@ class HeaderTest(unittest.TestCase):
     def test_header(self):
         html=(ROOT/"static/index.html").read_text()
         for i in ("menu-btn","header-menu","search-toggle-btn","back-btn","channel-row"): self.assertIn(i,html)
+
+class MsgUiTest(unittest.TestCase):
+    def test_msg_ui(self):
+        js=(ROOT/"static/app.js").read_text(); css=(ROOT/"static/style.css").read_text()
+        self.assertIn("grouped",js); self.assertIn("show-actions",js); self.assertIn("touchstart",js)
+        self.assertIn(".msg-row:hover .msg-actions",css)
