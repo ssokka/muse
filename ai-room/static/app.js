@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.15"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.16"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -556,6 +556,20 @@ async function loadChannels() {
     sel.appendChild(opt);
   }
   const cur = channels.find((c) => c.id === currentChannelId);
+  const rl = $("room-list"); rl.innerHTML = "";
+  for (const c of channels) {
+    const li = document.createElement("li");
+    li.className = "room-item" + (c.id === currentChannelId ? " active" : "");
+    const name = document.createElement("span"); name.className = "room-item-name"; name.textContent = c.name;
+    li.appendChild(name);
+    if (c.pinned) { const pv = document.createElement("span"); pv.className = "room-item-preview"; pv.textContent = c.pinned.preview; li.appendChild(pv); }
+    if (c.unread) { const b = document.createElement("span"); b.className = "unread-badge"; b.textContent = c.unread > 99 ? "99+" : c.unread; li.appendChild(b); }
+    li.addEventListener("click", async () => {
+      if (c.id === currentChannelId) return;
+      saveDraft(); currentChannelId = c.id; resetMessages(); await loadChannels(); restoreDraft(); await poll();
+    });
+    rl.appendChild(li);
+  }
   renderUnreadTotal(); renderPinBar();
   $("no-room").hidden = channels.length > 0;
   $("send-form").hidden = channels.length === 0;
@@ -1407,4 +1421,11 @@ $("restore-btn").addEventListener("click", async () => {
     $("backup-state").textContent = "복원했습니다. 새로고침합니다.";
     location.reload();
   } catch (err) { $("backup-state").textContent = "복원 실패: " + err.message; }
+});
+
+$("room-add-btn").addEventListener("click", () => $("channel-add-btn").click());
+$("participants-toggle").addEventListener("click", () => {
+  const body = document.querySelector("#side .panel-body");
+  body.hidden = !body.hidden;
+  $("participants-toggle").textContent = body.hidden ? "▸" : "▾";
 });

@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.15"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.16"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -74,3 +74,8 @@ class SendBoxTest(unittest.TestCase):
     def test_send_box(self):
         html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
         self.assertIn('<textarea id="send-input"',html); self.assertIn("shiftKey",js); self.assertIn("autoGrowSend",js)
+
+class RoomListTest(unittest.TestCase):
+    def test_room_list(self):
+        html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
+        self.assertIn('id="room-list"',html); self.assertIn("unread-badge",js); self.assertIn("participants-toggle",html)

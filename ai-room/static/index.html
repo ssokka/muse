@@ -64,9 +64,15 @@
     </div>
   </header>
 
-  <aside id="side" aria-label="이 방 참여자">
+  <aside id="side" aria-label="방 목록과 참여자">
+    <div class="panel-head room-list-head">
+      <h2>방</h2>
+      <button id="room-add-btn" type="button" class="btn btn-ghost" aria-label="방 추가" title="방 추가">+</button>
+    </div>
+    <ul id="room-list"></ul>
     <div class="panel-head">
       <h2>이 방 참여자</h2>
+      <button id="participants-toggle" type="button" class="btn btn-ghost" aria-label="참여자 접기/펴기">▾</button>
     </div>
     <div class="panel-body">
       <ul id="participants"></ul>
