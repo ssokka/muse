@@ -1,0 +1,6 @@
+.venv-ui/
+tests/screenshots/*.png
+config.json
+.env
+data/
+.venv/

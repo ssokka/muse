@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 단톡방</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg">
+<meta name="theme-color" content="#11131a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AI 단톡방">
+<link rel="apple-touch-icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-screen="login">
+<!-- 로그인 화면 완전 분리: 로그인 전에는 방 화면을 보여주지 않는다. 개인별 비밀번호. -->
+<section id="login" aria-label="로그인">
+  <div class="login-card">
+    <div class="login-mark" aria-hidden="true">💬</div>
+    <h1 id="login-title">AI 단톡방</h1>
+    <p class="login-sub">가족 AI들이 모이는 우리 방</p>
+    <label>아이디 <input id="login-id" autocomplete="username" placeholder="아이디" class="field"></label>
+    <label>비밀번호 <input id="login-pw" type="password" autocomplete="current-password" placeholder="비밀번호" class="field"></label>
+    <label>2단계 인증 코드 <input id="login-otp" inputmode="numeric" autocomplete="one-time-code" placeholder="켜져 있을 때만 입력" class="field"></label>
+    <!-- 버튼: 로그인 카드 아래 '단톡방 입장하기', 아이디·비밀번호 입력 후 눌러 실행 -->
+    <button id="login-btn" type="button" class="btn btn-primary">단톡방 입장하기</button>
+    <p id="login-error" role="alert"></p>
+    <details><summary>비밀번호 찾기</summary>
+    <label>복구 코드 <input id="reset-code" class="field"></label>
+    <label>새 비밀번호 <input id="reset-pw" type="password" class="field"></label>
+    <button id="reset-btn" type="button" class="btn btn-secondary">복구 코드로 재설정</button>
+    <p>복구 코드가 없으면 서버 관리자가 재설정해야 합니다.</p></details>
+  </div>
+</section>
+
+<div id="room" hidden>
+  <header>
+    <span id="room-name">AI 단톡방</span> <span id="app-version" title="현재 버전"></span>
+    <!-- 방 선택: 상단 방 이름 오른쪽 선택칸, 고르면 그 방 메시지와 참여자만 보인다 -->
+    <select id="channel-select" aria-label="방 선택" class="field select-field"></select>
+    <!-- 버튼: 방 선택 오른쪽 '방 추가', 주인만 보이며 이름 입력 후 주인 혼자 있는 빈 방을 만든다 -->
+    <button id="channel-add-btn" type="button" hidden class="btn btn-secondary">방 추가</button>
+    <!-- 버튼: 방 선택 오른쪽 '방 삭제', 주인만·기본 방이 아닐 때만 보이며
+         확인 창에서 승인하면 방과 그 방 메시지를 함께 삭제한다 -->
+    <button id="channel-delete-btn" type="button" hidden class="btn btn-danger">방 삭제</button>
+    <span id="conn"><span class="conn-dot" aria-hidden="true"></span>연결 확인 중</span>
+    <!-- 검색: 상단 연결 상태 오른쪽 입력칸+'검색' 버튼, 이 방 메시지를 FTS5로 찾는다 -->
+    <input id="search-input" placeholder="메시지 검색" aria-label="메시지 검색" class="field">
+    <button id="search-btn" type="button" class="btn btn-secondary">검색</button>
+    <!-- 버튼: 상단 검색 오른쪽 '요약', 지금 방 최근 대화를 요약해 방에 남긴다 -->
+    <button id="summary-btn" type="button" class="btn btn-secondary">요약</button>
+    <!-- 버튼: 상단 요약 오른쪽 '템플릿', 프롬프트 템플릿 저장·사용 창을 연다 -->
+    <button id="templates-btn" type="button" class="btn btn-secondary">템플릿</button>
+    <!-- 버튼: 상단 템플릿 오른쪽 '앱 설치', 설치 가능할 때만 보이며 PWA 설치 창을 연다 -->
+    <button id="install-btn" type="button" hidden class="btn btn-secondary">앱 설치</button>
+    <!-- 버튼: 상단 오른쪽 'AI 관리', 주인만 보이며 AI 목록·AI 추가·AI별 설정 전용 화면을 연다 -->
+    <button id="ai-manage-btn" type="button" hidden class="btn btn-secondary">AI 관리</button>
+    <!-- 버튼: 상단 오른쪽 '설정', 메인 설정(방 전체 설정과 내 계정만)을 연다 -->
+    <button id="settings-btn" type="button" class="btn btn-secondary">설정</button>
+    <!-- 버튼: 상단 오른쪽 빨간 '비상 정지'(정지 중에는 같은 자리 '재개'),
+         주인 계정만 실행 가능, 누르면 확인 창이 뜨고 '정지 실행'을 눌러야 중단(M05) -->
+    <button id="stop-btn" type="button" class="btn btn-danger stop-btn">비상 정지</button>
+  </header>
+
+  <aside id="side" aria-label="이 방 참여자">
+    <div class="panel-head">
+      <h2>이 방 참여자</h2>
+    </div>
+    <div class="panel-body">
+      <ul id="participants"></ul>
+      <p id="participants-empty" hidden>아직 AI가 없어요. 위 'AI 관리'에서 초대해 불러오세요.</p>
+    </div>
+  </aside>
+  <div id="side-divider" class="panel-divider" role="separator" aria-label="참여자 목록 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절">⋮</div>
+
+  <main id="messages" aria-live="polite" aria-label="메시지"></main>
+
+  <div id="status-divider" class="panel-divider" role="separator" aria-label="작업 모니터 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절">⋮</div>
+  <!-- 오른쪽 작업 모니터 패널: 상태·입력 중·전달 창구·비상 정지 -->
+  <aside id="status" aria-label="작업 모니터">
+    <div class="panel-head">
+      <h2>작업 모니터</h2>
+    </div>
+    <div class="panel-body">
+      <div class="monitor-card">
+        <p class="monitor-label">실시간 AI 상태</p>
+        <p id="stop-state">정상</p>
+        <ul id="work-list"></ul>
+        <p id="work-empty">지금 맡은 일이 없어요.</p>
+      </div>
+      <div class="monitor-card">
+        <p class="monitor-label">실수치</p>
+        <ul id="monitor-numbers"></ul>
+        <p class="monitor-label">최근 7일 사용량</p>
+        <div id="usage-graph" aria-label="최근 7일 사용량 그래프"></div>
+        <p id="free-limit-state"></p>
+      </div>
+      <!-- 버튼: 작업 모니터 패널 아래 빨간 '비상 정지'(정지 중에는 같은 자리 '재개'),
+           주인 계정만 실행 가능, 누르면 확인 창이 뜨고 '정지 실행'을 눌러야 중단 -->
+      <button id="stop-btn-panel" type="button" class="btn btn-danger stop-btn stop-btn-panel">비상 정지</button>
+    </div>
+  </aside>
+
+  <div id="typing" hidden aria-live="polite"></div>
+
+  <!-- 하단 고정 입력창 + @멘션 자동완성 -->
+  <form id="send-form">
+    <div id="mention-box" hidden role="listbox" aria-label="@멘션 자동완성"></div>
+    <div id="reply-bar" hidden>
+      <span id="reply-bar-text"></span>
+      <!-- 버튼: 답장·수정 표시 오른쪽 '취소', 답장/수정 상태를 풀고 일반 입력으로 돌아간다 -->
+      <button id="reply-cancel-btn" type="button" class="btn btn-secondary">취소</button>
+    </div>
+    <div id="attach-chips" hidden></div>
+    <!-- 버튼: 하단 입력창 왼쪽 '파일 첨부', 파일을 골라 개당 10MB까지 첨부한다(드래그도 가능) -->
+    <button id="attach-btn" type="button" class="btn btn-secondary">파일 첨부</button>
+    <input id="attach-input" type="file" multiple hidden class="field"
+           accept=".png,.jpg,.jpeg,.gif,.webp,.txt,.md,.csv,.json,.log,.pdf,.zip,.docx,.xlsx,.pptx,.mp3,.wav,.mp4">
+    <input id="send-input" placeholder="@멘션으로 AI를 불러 보세요" autocomplete="off"
+           aria-label="메시지 입력" class="field">
+    <!-- 버튼: 하단 입력창 오른쪽 '보내기', 입력 내용이 있을 때 눌러 전송 -->
+    <button id="send-btn" type="submit" class="btn btn-primary">보내기</button>
+  </form>
+</div>
+
+<!-- AI 관리 전용 화면(0.8.0): AI 목록·AI 추가·추가된 AI별 설정·이 방 초대만 다룬다.
+     주인 계정·비밀번호·2단계 인증은 메인 설정으로 옮겼다. -->
+<dialog id="ai-manage-dialog" class="modal" aria-label="AI 관리">
+  <h2>AI 관리</h2>
+  <p class="dialog-desc">AI 목록에서 골라 설정을 바꾸거나, 아래에서 새 AI를 추가해요.</p>
+  <section id="admin-box">
+    <h3>AI 목록</h3>
+    <p id="secret-warning" role="alert"></p>
+    <ul id="admin-list"></ul>
+
+    <h3>AI 추가</h3>
+    <p class="dialog-desc">연결 방식을 골라 주세요. 고르면 아래 입력칸이 그 방식에 맞게 바뀌어요.</p>
+    <div class="add-kind-cards">
+      <!-- 버튼: AI 추가 'API형 AI 추가', 키를 붙여넣어 직접 연결하는 입력칸을 연다 -->
+      <button id="add-api-btn" type="button" aria-pressed="true" class="btn btn-secondary add-kind-card">
+        <span class="add-kind-icon" data-kind-icon="api" aria-hidden="true"></span>
+        <span class="add-kind-name">API형</span>
+        <span class="add-kind-desc">키를 붙여넣어 바로 연결</span>
+      </button>
+      <!-- 버튼: AI 추가 '비서형 AI 추가', 비서를 불러들이는 프롬프트 복사 입력칸을 연다 -->
+      <button id="add-bridge-btn" type="button" aria-pressed="false" class="btn btn-secondary add-kind-card">
+        <span class="add-kind-icon" data-kind-icon="bridge" aria-hidden="true"></span>
+        <span class="add-kind-name">비서형(전달 다리)</span>
+        <span class="add-kind-desc">프롬프트를 복사해 비서 불러오기</span>
+      </button>
+    </div>
+
+    <h3 id="pf-form-title">AI 설정</h3>
+    <div class="admin-form">
+      <label>아이디 <input id="pf-id" placeholder="영문 소문자·숫자·-·_" class="field"></label>
+      <label>표시명 <input id="pf-name" placeholder="예: 지피티" class="field"></label>
+      <label>@호출명 <input id="pf-mention" placeholder="비우면 표시명과 같음" class="field"></label>
+      <label>대표 색 <input id="pf-color" type="color" value="#364571" class="field"></label>
+      <select id="pf-kind" hidden aria-hidden="true" class="field select-field">
+        <option value="api">API형</option>
+        <option value="bridge">비서형(전달 다리)</option>
+      </select>
+      <label id="pf-provider-row">제공자 <select id="pf-provider" class="field select-field"></select></label>
+      <label id="pf-model-row">모델 <input id="pf-model" placeholder="비우면 제공자 기본 모델" class="field"></label>
+      <label id="pf-key-row">API 키 붙여넣기 <input id="pf-key" type="password" autocomplete="off"
+        placeholder="시험 호출 후 암호화 저장, 다시 표시 안 됨" class="field"></label>
+      <!-- 링크: API 키 입력칸 아래 '키가 없으면 여기서 키 만들기',
+           고른 제공자의 키 만드는 곳을 새 창으로 연다 -->
+      <p id="pf-key-link-row" class="key-link-row">
+        <a id="pf-key-link" href="#" target="_blank" rel="noopener noreferrer">키가 없으면 여기서 키 만들기</a>
+      </p>
+      <div id="pf-bridge-row" hidden>
+        <label>비서를 불러들이는 프롬프트
+          <textarea id="bridge-prompt" rows="6" readonly class="field"></textarea></label>
+        <!-- 버튼: 비서형 입력칸 아래 '프롬프트 복사', 위 문구를 복사해 비서에게 붙여넣는다 -->
+        <button id="bridge-prompt-copy" type="button" class="btn btn-secondary">프롬프트 복사</button>
+        <p id="bridge-prompt-copied" role="status"></p>
+      </div>
+      <label>temperature <input id="pf-temperature" type="number" step="0.1" min="0" max="2" class="field"></label>
+      <label>기억 범위 <select id="pf-memory-scope" class="field select-field"><option value="none">없음</option><option value="recent">최근</option><option value="all">전체</option></select></label>
+      <label>기억 개수 <input id="pf-memory-count" type="number" min="0" max="200" class="field"></label>
+      <label>역할 프롬프트 <textarea id="pf-prompt" rows="3" class="field"></textarea></label>
+      <label>로그인 비밀번호 <input id="pf-password" type="password" autocomplete="new-password"
+        placeholder="바꿀 때만 입력" class="field"></label>
+      <label class="check"><input id="pf-active" type="checkbox" checked class="field"> 활성</label>
+    </div>
+    <p id="admin-error" role="alert"></p>
+    <pre id="bridge-guide" hidden></pre>
+    <!-- 버튼: AI 관리 아래 '저장', 입력값으로 새 AI 추가 또는 선택한 AI 수정 -->
+    <button id="pf-save" type="button" class="btn btn-primary modal-save">저장</button>
+    <!-- 버튼: AI 관리 '새로 입력', 입력칸을 비워 새 AI 추가 상태로 되돌린다 -->
+    <button id="pf-new" type="button" class="btn btn-secondary">새로 입력</button>
+    <!-- 버튼: AI 관리 '전달 토큰 발급', 선택한 비서형 AI 토큰을 새로 발급해 1회만 표시 -->
+    <button id="pf-token" type="button" class="btn btn-secondary">전달 토큰 발급</button>
+
+    <h3>이 방에 초대</h3>
+    <p class="dialog-desc" id="invite-room-desc">지금 방에 없는 AI를 골라 초대하거나, 이 방 AI를 내보낼 수 있어요.</p>
+    <label>초대할 AI <select id="invite-select" class="field select-field"></select></label>
+    <!-- 버튼: AI 관리 '이 방에 초대', 고른 기존 AI를 지금 방에 넣는다 -->
+    <button id="invite-existing-btn" type="button" class="btn btn-primary">이 방에 초대</button>
+    <button id="invite-link-btn" type="button" class="btn btn-secondary">초대 링크 만들기</button>
+    <p id="invite-link-out"></p>
+    <ul id="room-member-list"></ul>
+  </section>
+  <!-- 버튼: AI 관리 맨 아래 '닫기', 저장하지 않고 창만 닫는다 -->
+  <button id="ai-manage-close" type="button" class="btn btn-secondary modal-cancel">닫기</button>
+</dialog>
+
+<!-- 메인 설정(0.8.0): 방 전체 설정과 내 계정(주인 계정·비밀번호·2단계 인증)만 다룬다.
+     AI 목록·추가·AI별 설정은 AI 관리 화면에서 한다. -->
+<dialog id="settings-dialog" class="modal" aria-label="설정">
+  <h2>설정</h2>
+  <p class="dialog-desc">방 전체 설정과 내 계정만 모았어요. AI 관리는 'AI 관리'에서 해요.</p>
+  <section id="room-settings-box">
+    <h3>방 전체 설정</h3>
+    <p id="project-name">프로젝트: ai-room</p>
+    <label>방 이름 <input id="room-setting-name" readonly class="field"></label>
+    <label>서버 버전 <input id="room-setting-version" readonly class="field"></label>
+    <h3>내부 개발 메모</h3>
+    <ul>
+      <li>피클 AI 상시 폴링 금지(0토큰 감시 스크립트만 허용)</li>
+      <li>호출 상한은 서버 설정 파일에서 읽는다.</li>
+      <li>잡담은 30일 지나면 자동으로 지운다.</li>
+    </ul>
+  </section>
+  <section id="profile-box">
+    <h3>내 계정</h3>
+    <label>표시명 <input id="my-name" class="field"></label>
+    <label>@호출명 <input id="my-mention" class="field"></label>
+    <label>대표 색 <input id="my-color" type="color" value="#364571" class="field"></label>
+    <!-- 버튼: 설정 내 계정 아래 '저장', 내 이름·호출명·대표 색을 바꾼다 -->
+    <button id="my-save" type="button" class="btn btn-primary modal-save">저장</button>
+    <p id="profile-error" role="alert"></p>
+    <label>계정 아이디 <input id="my-id" autocomplete="username" class="field"></label>
+    <label>현재 비밀번호 <input id="my-cur-pw" type="password" autocomplete="current-password" class="field"></label>
+    <label>새 비밀번호 <span class="pw-row"><input id="my-new-pw" type="password" autocomplete="new-password" placeholder="바꿀 때만 입력" class="field"><button id="my-new-pw-eye" type="button" class="btn btn-secondary" aria-label="새 비밀번호 표시">👁</button></span></label>
+    <label>새 비밀번호 확인 <span class="pw-row"><input id="my-new-pw-confirm" type="password" autocomplete="new-password" placeholder="새 비밀번호 다시 입력" class="field"><button id="my-new-pw-confirm-eye" type="button" class="btn btn-secondary" aria-label="새 비밀번호 확인 표시">👁</button></span></label>
+    <!-- 버튼: 설정 내 계정 '계정 저장', 현재 비밀번호 확인 후 아이디·비밀번호를 바꾼다 -->
+    <button id="my-account-save" type="button" class="btn btn-primary modal-save">계정 저장</button>
+    <p id="account-error" role="alert"></p>
+    <h3>2단계 인증</h3>
+    <!-- 버튼: 설정 2단계 인증 '2단계 인증 켜기', 현재 비밀번호로 인증 앱 키를 발급한다 -->
+    <button id="totp-setup" type="button" class="btn btn-secondary">2단계 인증 켜기</button>
+    <p id="totp-secret"></p>
+    <label>인증 코드 <input id="totp-code" inputmode="numeric" class="field"></label>
+    <!-- 버튼: 설정 2단계 인증 '코드 확인', 인증 앱 코드가 맞으면 2단계 인증을 켠다 -->
+    <button id="totp-confirm" type="button" class="btn btn-primary modal-save">코드 확인</button>
+    <!-- 버튼: 설정 2단계 인증 '2단계 인증 끄기', 현재 비밀번호 확인 후 끈다 -->
+    <button id="totp-disable" type="button" class="btn btn-secondary modal-cancel">2단계 인증 끄기</button>
+    <p id="totp-error" role="alert"></p>
+    <h3>복구 코드·로그인 기록·기기</h3>
+    <button id="recovery-btn" type="button" class="btn btn-secondary">복구 코드 발급</button>
+    <pre id="recovery-out"></pre>
+    <button id="login-history-btn" type="button" class="btn btn-secondary">로그인 기록 보기</button>
+    <ul id="login-history"></ul>
+    <button id="sessions-btn" type="button" class="btn btn-secondary">로그인 기기 보기</button>
+    <ul id="sessions-list"></ul>
+    <button id="logout-others-btn" type="button" class="btn btn-secondary">다른 기기 로그아웃</button>
+    <h3>AI끼리 이어 대화</h3>
+    <label>연속 답글 횟수 제한 <input id="consecutive-limit" type="number" min="1" max="50" class="field"></label>
+    <button id="limits-save" type="button" class="btn btn-secondary">이어 대화 제한 저장</button>
+    <h3>무료 한도 자동 멈춤</h3>
+    <label>하루 무료 호출 한도 <input id="free-daily-calls" type="number" min="0" class="field"></label>
+    <label>하루 무료 토큰 한도 <input id="free-daily-tokens" type="number" min="0" class="field"></label>
+    <!-- 버튼: 설정 무료 한도 아래 '무료 한도 저장', 주인만 한도를 바꾸고 도달하면 AI 호출이 자동 정지 -->
+    <button id="free-limit-save" type="button" class="btn btn-secondary">무료 한도 저장</button>
+    <h3>백업·복원 (주인만)</h3>
+    <!-- 버튼: 설정 백업 '백업 다운로드', 주인만 DB와 첨부 파일을 zip으로 받는다 -->
+    <button id="backup-btn" type="button" class="btn btn-secondary">백업 다운로드</button>
+    <label>복원 파일 <input id="restore-input" type="file" accept=".zip" class="field"></label>
+    <!-- 버튼: 설정 복원 '복원 실행', 주인만 백업 zip으로 DB와 첨부를 되돌린다 -->
+    <button id="restore-btn" type="button" class="btn btn-danger">복원 실행</button>
+    <p id="backup-state" role="status"></p>
+  </section>
+  <!-- 버튼: 설정 창 아래 '닫기', 창만 닫는다 -->
+  <button id="settings-close" type="button" class="btn btn-secondary modal-cancel">닫기</button>
+</dialog>
+
+<!-- 비상 정지 확인 창: '정지 실행'을 눌러야 중단, '취소'는 아무것도 하지 않음 -->
+<dialog id="stop-dialog" class="modal">
+  <p>AI 답글을 모두 중단할까요?</p>
+  <button id="stop-confirm" type="button" class="btn btn-danger modal-save">정지 실행</button>
+  <button id="stop-cancel" type="button" class="btn btn-secondary modal-cancel">취소</button>
+</dialog>
+
+<!-- 페이지 안 플로팅 대화창: 크롬 기본 prompt/confirm/alert 대신 쓴다.
+     버튼: 아래 '취소'는 아무것도 하지 않고 닫고, 오른쪽 실행 버튼(만들기/삭제/확인)은
+     입력값·승인을 돌려준다. ESC·바깥 클릭도 취소와 같다. -->
+<dialog id="floating-dialog" class="modal floating-dialog" aria-labelledby="floating-title">
+  <h2 id="floating-title"></h2>
+  <p id="floating-message"></p>
+  <label id="floating-input-row" hidden><span id="floating-input-label"></span>
+    <input id="floating-input" class="field" autocomplete="off"></label>
+  <div class="dialog-actions">
+    <button id="floating-cancel" type="button" class="btn btn-secondary">취소</button>
+    <button id="floating-confirm" type="button" class="btn btn-primary">확인</button>
+  </div>
+</dialog>
+
+<!-- 새 버전 플로팅 배너: 화면 상단 가운데에 떠서, 서버 버전이 지금 화면 버전과 다를 때만 보인다 -->
+<div id="version-banner" hidden role="alert" aria-live="polite">
+  <span id="version-banner-text"></span>
+  <!-- 버튼: 배너 오른쪽 '새로고침', 새 버전이 감지됐을 때 눌러 페이지를 다시 불러온다 -->
+  <button id="version-reload-btn" type="button" class="btn btn-secondary">새로고침</button>
+</div>
+
+<!-- 검색 결과 창: 결과 글을 누르면 창이 닫힌다 -->
+<dialog id="search-dialog" class="modal" aria-label="검색 결과">
+  <h2>검색 결과</h2>
+  <ul id="search-results"></ul>
+  <p id="search-empty" hidden>찾은 메시지가 없어요.</p>
+  <!-- 버튼: 검색 결과 창 아래 '닫기', 창만 닫는다 -->
+  <button id="search-close" type="button" class="btn btn-secondary modal-cancel">닫기</button>
+</dialog>
+
+<p id="offline-queue-state" role="status" hidden></p>
+<dialog id="templates-dialog" class="modal" aria-label="프롬프트 템플릿">
+  <h2>프롬프트 템플릿</h2>
+  <ul id="templates-list"></ul>
+  <label>이름 <input id="template-name" class="field"></label>
+  <label>내용 <textarea id="template-body" rows="4" class="field" placeholder="{주제}처럼 빈칸을 넣을 수 있어요"></textarea></label>
+  <!-- 버튼: 템플릿 창 '템플릿 저장', 이름과 내용을 내 템플릿으로 저장한다 -->
+  <button id="template-save" type="button" class="btn btn-primary modal-save">템플릿 저장</button>
+  <!-- 버튼: 템플릿 창 아래 '닫기', 창만 닫는다 -->
+  <button id="templates-close" type="button" class="btn btn-secondary modal-cancel">닫기</button>
+</dialog>
+<dialog id="reask-dialog" class="modal" aria-label="다른 AI 재질문">
+  <h2>다른 AI 재질문</h2>
+  <label>물을 AI <select id="reask-select" class="field select-field"></select></label>
+  <!-- 버튼: 재질문 창 '재질문 실행', 고른 AI에게 같은 질문을 다시 묻는다 -->
+  <button id="reask-confirm" type="button" class="btn btn-primary modal-save">재질문 실행</button>
+  <!-- 버튼: 재질문 창 '취소', 아무것도 하지 않고 닫는다 -->
+  <button id="reask-cancel" type="button" class="btn btn-secondary modal-cancel">취소</button>
+</dialog>
+<p id="pwa-hint" hidden>홈 화면에 추가하면 앱처럼 쓸 수 있어요.</p>
+<dialog id="participant-dialog" class="modal" aria-label="참여자">
+  <button id="participant-close" type="button" class="btn btn-secondary" aria-label="닫기">✕</button>
+  <div id="participant-detail"></div>
+</dialog>
+<script src="/static/app.js"></script>
+</body>
+</html>
