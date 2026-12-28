@@ -21,7 +21,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "1.1.3"
+VERSION = "1.1.6"
 CHANGELOG = "재생성·다른 AI 재질문·요약·첨부 독해·템플릿·사용량 그래프와 무료 한도 자동 멈춤·백업/복원·PWA 설치·오프라인 동기화를 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
@@ -438,7 +438,7 @@ class Room:
                 v=int(data[k])
                 if v<0: raise ValueError("bad_"+k)
                 self.limits[k]=v; self._set_state(k,str(v))
-        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.3)
+        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.6)
         return self.limits_settings()
 
     def user_for_token(self, token):
@@ -710,6 +710,22 @@ class Room:
         return {"channel_id":channel_id,"participant_id":participant_id,
                 "joined":bool(cur.rowcount),
                 "member_ids":self.channel_member_ids(channel_id)}
+
+    def delete_participant(self, user, participant_id):
+        """등록된 AI를 완전히 삭제한다. 주인만, 주인 계정은 삭제 불가.
+        방 참여 기록도 지우고, 지난 메시지는 그대로 둔다."""
+        if user.get("role") != "owner":
+            raise ValueError("owner_only")
+        p = self.participants.get(participant_id)
+        if not p:
+            raise ValueError("unknown_participant")
+        if p.get("role") == "owner":
+            raise ValueError("owner_undeletable")
+        with self._db() as c:
+            c.execute("DELETE FROM channel_participants WHERE participant_id=?", (participant_id,))
+            c.execute("DELETE FROM participants WHERE id=?", (participant_id,))
+        self._refresh_participants()
+        return {"deleted": participant_id}
 
     def remove_from_channel(self, user, channel_id, participant_id):
         """AI를 이 방에서 내보낸다(계정·다른 방은 그대로). 주인은 내보낼 수 없다."""
@@ -1569,7 +1585,7 @@ class Room:
             self._post_system("무료 한도에 도달해 AI 호출을 자동으로 멈췄습니다. "
                               "주인이 재개하거나 한도를 올리면 다시 쓸 수 있습니다.")
         elif not reached and getattr(self, "auto_stopped", False):
-            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.3)
+            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.6)
             self.auto_stopped = False
             self._set_state("auto_stopped", "0")
             self._post_system("무료 한도 사용량이 한도 아래로 내려가 AI 호출을 다시 시작합니다.")
@@ -2033,6 +2049,12 @@ def make_handler(room):
                     return self._json(200, room.delete_template(user, int(m.group(1))))
                 except ValueError as e:
                     return self._json(404, {"error": str(e)})
+            m = re.fullmatch(r"/api/participants/([^/]+)", u.path)
+            if m:
+                try:
+                    return self._json(200, room.delete_participant(user, unquote(m.group(1))))
+                except ValueError as e:
+                    return self._json(403 if str(e) in ("owner_only", "owner_undeletable") else 404, {"error": str(e)})
             m = re.fullmatch(r"/api/channels/(\d+)/participants/([^/]+)", u.path)
             if m:
                 try:

@@ -316,3 +316,7 @@ header { position: relative; z-index: 30; }
 #participant-dialog{position:relative}
 #participant-close{position:absolute;top:8px;right:8px}
 #participants li{cursor:pointer}
+@media(max-width:1023px){
+ .panel-divider{display:flex;position:fixed;top:45%;width:18px;height:64px;z-index:35;border-radius:6px}
+ #side-divider{left:0}#status-divider{right:0}
+}
