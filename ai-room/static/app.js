@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.9"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.10"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -500,12 +500,14 @@ function clearReplyEdit() {
 function startReply(m) {
   editingMessageId = null; replyTo = m;
   showReplyBar(`답장: ${m.author_name}: ${m.body}`);
+  restoreDraft();
   $("send-input").focus();
 }
 function startEdit(m) {
   replyTo = null; editingMessageId = m.id;
   showReplyBar("내 메시지 수정 중");
   $("send-input").value = m.body;
+  restoreDraft();
   $("send-input").focus();
 }
 $("reply-cancel-btn").addEventListener("click", () => {
@@ -608,11 +610,31 @@ async function enter() {
   saveOfflineQueue(offlineQueue());
   flushOfflineQueue();
   setInterval(poll, 3000);
+  restoreDraft();
   $("send-input").focus();
 }
 
+function draftKey() { return "airoom-draft-" + currentChannelId; }
+function saveDraft() {
+  if (!currentChannelId) return;
+  const v = $("send-input").value;
+  if (v) { localStorage.setItem(draftKey(), v); $("draft-saved").hidden = false; }
+  else { localStorage.removeItem(draftKey()); $("draft-saved").hidden = true; }
+}
+function restoreDraft() {
+  const v = currentChannelId ? localStorage.getItem(draftKey()) : null;
+  $("send-input").value = v || "";
+  $("draft-saved").hidden = !v;
+}
+let draftTimer = null;
+$("send-input").addEventListener("input", () => {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 1000);
+});
 $("channel-select").addEventListener("change", async (e) => {
+  saveDraft();
   currentChannelId = Number(e.target.value);
+  restoreDraft();
   resetMessages();
   await loadChannels();
   await loadParticipants();
@@ -747,6 +769,8 @@ $("send-form").addEventListener("submit", async (e) => {
     }
     clearReplyEdit();
     $("send-input").value = "";
+    if (currentChannelId) localStorage.removeItem(draftKey());
+    $("draft-saved").hidden = true;
     closeMention();
     await poll();
   } catch (err) { await floatingAlert("보내지 못했어요", err.message); }

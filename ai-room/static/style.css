@@ -333,3 +333,5 @@ header { position: relative; z-index: 30; }
 .reactions-row{display:flex;gap:6px;margin-top:4px}
 .reaction-chip{background:#282a31;border:1px solid #434654;border-radius:999px;padding:2px 8px;font-size:13px}
 .reaction-picker{display:inline-flex;gap:2px}
+
+#draft-saved{margin-left:auto;font-size:12px;color:#9aa0aa;align-self:center}

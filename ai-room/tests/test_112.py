@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.9"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.10"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -46,3 +46,8 @@ class ReactionTest(unittest.TestCase):
         app=(ROOT/"app.py").read_text(); js=(ROOT/"static/app.js").read_text()
         self.assertIn("def toggle_reaction",app); self.assertIn("reactions",app)
         for e in ("👍","❤️","😂","🎉","👀"): self.assertIn(e,js)
+
+class DraftTest(unittest.TestCase):
+    def test_draft(self):
+        js=(ROOT/"static/app.js").read_text()
+        self.assertIn("airoom-draft-",js); self.assertIn("restoreDraft",js); self.assertIn("초안 저장됨",(ROOT/"static/index.html").read_text())
