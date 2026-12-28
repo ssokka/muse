@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.10"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.11"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -631,6 +631,16 @@ $("send-input").addEventListener("input", () => {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(saveDraft, 1000);
 });
+$("menu-btn").addEventListener("click", () => { $("header-menu").hidden = !$("header-menu").hidden; });
+document.addEventListener("click", (e) => {
+  if (!$("header-menu").contains(e.target) && e.target.id !== "menu-btn") $("header-menu").hidden = true;
+});
+$("search-toggle-btn").addEventListener("click", () => { $("search-row").hidden = !$("search-row").hidden; });
+$("search-btn-mobile").addEventListener("click", () => {
+  $("search-input").value = $("search-input-mobile").value;
+  $("search-btn").click();
+});
+$("back-btn").addEventListener("click", () => history.back());
 $("channel-select").addEventListener("change", async (e) => {
   saveDraft();
   currentChannelId = Number(e.target.value);
