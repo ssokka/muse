@@ -21,7 +21,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "1.1.12"
+VERSION = "1.1.13"
 CHANGELOG = "재생성·다른 AI 재질문·요약·첨부 독해·템플릿·사용량 그래프와 무료 한도 자동 멈춤·백업/복원·PWA 설치·오프라인 동기화를 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
@@ -441,7 +441,7 @@ class Room:
                 v=int(data[k])
                 if v<0: raise ValueError("bad_"+k)
                 self.limits[k]=v; self._set_state(k,str(v))
-        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.12)
+        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.13)
         return self.limits_settings()
 
     def user_for_token(self, token):
@@ -716,6 +716,20 @@ class Room:
         if user is not None and user.get("role") != "owner":
             out=[c for c in out if user["id"] in c["member_ids"]]
         return out
+
+    def rename_channel(self, user, channel_id, name):
+        name=(name or "").strip()
+        if not name: raise ValueError("empty_name")
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM channel_participants WHERE channel_id=? AND participant_id=?",(channel_id,user["id"])).fetchone() and user.get("role")!="owner":
+                raise ValueError("not_channel_member")
+            c.execute("UPDATE channels SET name=? WHERE id=?",(name,channel_id))
+        return {"id":channel_id,"name":name}
+
+    def leave_channel(self, user, channel_id):
+        with self._db() as c:
+            c.execute("DELETE FROM channel_participants WHERE channel_id=? AND participant_id=?",(channel_id,user["id"]))
+        return {"left":channel_id}
 
     def set_pin(self, user, channel_id, message_id):
         with self._db() as c:
@@ -1664,7 +1678,7 @@ class Room:
             self._post_system("무료 한도에 도달해 AI 호출을 자동으로 멈췄습니다. "
                               "주인이 재개하거나 한도를 올리면 다시 쓸 수 있습니다.")
         elif not reached and getattr(self, "auto_stopped", False):
-            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.12)
+            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.13)
             self.auto_stopped = False
             self._set_state("auto_stopped", "0")
             self._post_system("무료 한도 사용량이 한도 아래로 내려가 AI 호출을 다시 시작합니다.")
@@ -2076,6 +2090,14 @@ def make_handler(room):
                         user, int(m.group(1)), data.get("values") or {}))
                 except ValueError as e:
                     return self._json(404, {"error": str(e)})
+            m = re.fullmatch(r"/api/channels/(\d+)/(rename|leave)", u.path)
+            if m:
+                try:
+                    if m.group(2)=="rename":
+                        return self._json(200, room.rename_channel(user, int(m.group(1)), str(data.get("name",""))))
+                    return self._json(200, room.leave_channel(user, int(m.group(1))))
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
             m = re.fullmatch(r"/api/messages/(\d+)/reactions", u.path)
             if m:
                 try:

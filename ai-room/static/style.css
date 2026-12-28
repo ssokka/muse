@@ -365,3 +365,15 @@ header{display:flex;flex-direction:column;gap:4px}
   .msg-actions{opacity:0}
   .msg-row.show-actions .msg-actions{opacity:1}
 }
+
+#ai-manage-dialog{width:min(920px,96vw)}
+.color-swatch{width:26px;height:26px;border-radius:8px;border:2px solid transparent;margin:2px;cursor:pointer}
+.color-swatch[aria-pressed="true"]{border-color:#fff;outline:2px solid #7c3aed}
+#no-room{grid-area:msgs;text-align:center;padding:40px 16px}
+*{scrollbar-width:thin;scrollbar-color:#434654 #171922}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:#171922}
+::-webkit-scrollbar-thumb{background:#434654;border-radius:8px;border:2px solid #171922}
+::-webkit-scrollbar-thumb:hover{background:#5a5e73}
+
+#ai-manage-dialog.form-closed .admin-form,#ai-manage-dialog.form-closed #pf-save,#ai-manage-dialog.form-closed #pf-new,#ai-manage-dialog.form-closed #pf-delete,#ai-manage-dialog.form-closed #pf-token{display:none}

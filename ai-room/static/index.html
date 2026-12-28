@@ -46,7 +46,7 @@
       <button id="menu-btn" type="button" class="btn btn-ghost" aria-label="메뉴">⋯</button>
       <div id="header-menu" hidden>
       <button id="channel-add-btn" type="button" hidden class="btn btn-secondary">방 추가</button>
-      <button id="channel-delete-btn" type="button" hidden class="btn btn-danger">방 삭제</button>
+      <button id="channel-rename-btn" type="button" class="btn btn-secondary">방 이름 바꾸기</button><button id="channel-leave-btn" type="button" class="btn btn-secondary">방 나가기</button><button id="channel-delete-btn" type="button" hidden class="btn btn-danger">방 삭제</button>
       <button id="summary-btn" type="button" class="btn btn-secondary">요약</button>
       <button id="templates-btn" type="button" class="btn btn-secondary">템플릿</button>
       <button id="install-btn" type="button" hidden class="btn btn-secondary">앱 설치</button>
@@ -75,6 +75,7 @@
   </aside>
   <div id="side-divider" class="panel-divider" role="separator" aria-label="참여자 목록 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절">⋮</div>
 
+  <div id="no-room" hidden><p>아직 방이 없어요. 방을 만들어 시작하세요.</p><button id="no-room-create" type="button" class="btn btn-primary">방 만들기</button></div>
   <div id="pin-bar" hidden><button id="pin-bar-btn" type="button" class="btn btn-ghost"></button></div>
   <main id="messages" aria-live="polite" aria-label="메시지"></main>
 
@@ -156,10 +157,10 @@
 
     <h3 id="pf-form-title">AI 설정</h3>
     <div class="admin-form">
-      <label>아이디 <input id="pf-id" placeholder="영문 소문자·숫자·-·_" class="field"></label>
+      <input id="pf-id" type="hidden" class="field">
       <label>표시명 <input id="pf-name" placeholder="예: 지피티" class="field"></label>
       <label>@호출명 <input id="pf-mention" placeholder="비우면 표시명과 같음" class="field"></label>
-      <label>대표 색 <input id="pf-color" type="color" value="#364571" class="field"></label>
+      <label>대표 색 <input id="pf-color" type="hidden" value="#364571" class="field"><span id="color-palette"></span></label>
       <select id="pf-kind" hidden aria-hidden="true" class="field select-field">
         <option value="api">API형</option>
         <option value="bridge">비서형(전달 다리)</option>
@@ -180,7 +181,7 @@
         <button id="bridge-prompt-copy" type="button" class="btn btn-secondary">프롬프트 복사</button>
         <p id="bridge-prompt-copied" role="status"></p>
       </div>
-      <label>temperature <input id="pf-temperature" type="number" step="0.1" min="0" max="2" class="field"></label>
+      <label>답변 자유도 <select id="pf-temperature" class="field select-field"><option value="0.3">낮음</option><option value="0.7" selected>보통</option><option value="1.2">높음</option></select><small>낮을수록 일정하게, 높을수록 다양하게 답합니다</small></label>
       <label>기억 범위 <select id="pf-memory-scope" class="field select-field"><option value="none">없음</option><option value="recent">최근</option><option value="all">전체</option></select></label>
       <label>기억 개수 <input id="pf-memory-count" type="number" min="0" max="200" class="field"></label>
       <label>역할 프롬프트 <textarea id="pf-prompt" rows="3" class="field"></textarea></label>

@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.12"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.13"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -551,12 +551,14 @@ async function loadChannels() {
   sel.innerHTML = "";
   for (const c of channels) {
     const opt = document.createElement("option");
-    opt.value = c.id; opt.textContent = c.name + (c.is_default ? " (기본)" : "") + (c.unread ? ` (${c.unread})` : "");
+    opt.value = c.id; opt.textContent = c.name + (c.unread ? ` (${c.unread})` : "");
     opt.selected = c.id === currentChannelId;
     sel.appendChild(opt);
   }
   const cur = channels.find((c) => c.id === currentChannelId);
   renderUnreadTotal(); renderPinBar();
+  $("no-room").hidden = channels.length > 0;
+  $("send-form").hidden = channels.length === 0;
   const owner = me && me.role === "owner";
   $("channel-add-btn").hidden = !owner;
   // 기본 채널은 삭제할 수 없으므로 삭제 버튼을 숨긴다
@@ -640,6 +642,25 @@ $("send-input").addEventListener("input", () => {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(saveDraft, 1000);
 });
+const PALETTE = ["#364571","#1e56cb","#0ea5a4","#16a34a","#65a30d","#ca8a04","#ea580c","#dc2626","#db2777","#9333ea","#7c3aed","#2563eb","#0891b2","#059669","#d97706","#b91c1c","#be185d","#6d28d9","#475569","#111827"];
+function brandColor(p) {
+  const s = ((p && (p.provider||"")) + " " + (p && (p.name||""))).toLowerCase();
+  if (s.includes("gemini") || s.includes("제미나이")) return "#2563eb";
+  if (s.includes("gpt") || s.includes("openai")) return "#059669";
+  if (s.includes("claude") || s.includes("클로드")) return "#ea580c";
+  if (s.includes("뮤즈") || s.includes("muse")) return "#7c3aed";
+  return PALETTE[Math.abs([...s].reduce((a,c)=>a+c.charCodeAt(0),0)) % PALETTE.length];
+}
+function renderPalette() {
+  const box = $("color-palette"); box.innerHTML = "";
+  for (const c of PALETTE) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "color-swatch"; b.style.background = c; b.title = c;
+    b.setAttribute("aria-pressed", $("pf-color").value === c ? "true" : "false");
+    b.addEventListener("click", () => { $("pf-color").value = c; renderPalette(); });
+    box.appendChild(b);
+  }
+}
 $("menu-btn").addEventListener("click", () => { $("header-menu").hidden = !$("header-menu").hidden; });
 document.addEventListener("click", (e) => {
   if (!$("header-menu").contains(e.target) && e.target.id !== "menu-btn") $("header-menu").hidden = true;
@@ -650,6 +671,21 @@ $("search-btn-mobile").addEventListener("click", () => {
   $("search-btn").click();
 });
 $("back-btn").addEventListener("click", () => history.back());
+$("no-room-create").addEventListener("click", () => $("channel-add-btn").click());
+$("channel-rename-btn").addEventListener("click", async () => {
+  if (!currentChannelId) return;
+  const name = await floatingPrompt("방 이름 바꾸기", "새 방 이름", "바꾸기");
+  if (!name || !name.trim()) return;
+  try { await api(`/api/channels/${currentChannelId}/rename`, {method:"POST", body: JSON.stringify({name: name.trim()})}); await loadChannels(); }
+  catch (e) { await floatingAlert("바꾸지 못했어요", e.message); }
+});
+$("channel-leave-btn").addEventListener("click", async () => {
+  if (!currentChannelId) return;
+  const ok = await floatingConfirm("방 나가기", "이 방에서 나갈까요?", "나가기");
+  if (!ok) return;
+  try { await api(`/api/channels/${currentChannelId}/leave`, {method:"POST", body:"{}"}); currentChannelId = null; await loadChannels(); await poll(); }
+  catch (e) { await floatingAlert("나가지 못했어요", e.message); }
+});
 $("channel-select").addEventListener("change", async (e) => {
   saveDraft();
   currentChannelId = Number(e.target.value);
@@ -932,6 +968,7 @@ $("settings-btn").addEventListener("click", async () => {
 });
 $("settings-close").addEventListener("click", () => $("settings-dialog").close());
 $("ai-manage-btn").addEventListener("click", async () => {
+  $("ai-manage-dialog").classList.add("form-closed");
   await loadAiManage().catch(() => {});
   $("ai-manage-dialog").showModal();
 });
@@ -978,8 +1015,8 @@ function bridgePromptText() {
   return [
     `너는 ai-room AI 단톡방에 비서형(전달 다리) AI '${name}'(@${mention})으로 초대됐어.`,
     "아래 순서대로 연결해 줘.",
-    "1. 주인에게 전달 토큰을 받아. 토큰은 이 문구에 넣지 말고 따로 안전하게 받아.",
-    "2. 작업 조회: GET /api/bridge/tasks (헤더 X-Bridge-Token: 받은 토큰)",
+    "1. 연결 토큰은 시스템이 자동으로 준비하니 따로 받을 필요 없어.",
+    "2. 작업 조회: GET /api/bridge/tasks (헤더 X-Bridge-Token: 시스템이 준 토큰)",
     "3. 새 작업이 오면 내용을 읽고 답을 만들어.",
     "4. 답 게시: POST /api/bridge/tasks/<작업번호>/reply, 본문 {\"body\": \"답 내용\"} (같은 헤더)",
     "5. 토큰은 다른 사람이나 방 글에 적지 마. 연결이 되면 주인에게 됐다고 알려 줘.",
@@ -988,7 +1025,8 @@ function bridgePromptText() {
 function updateBridgePrompt() { $("bridge-prompt").value = bridgePromptText(); }
 function pfKindRows() {
   const apiKind = $("pf-kind").value === "api";
-  $("add-api-btn").setAttribute("aria-pressed", apiKind ? "true" : "false");
+  document.querySelectorAll(".add-kind-card").forEach((b)=>b.addEventListener("click",()=>$("ai-manage-dialog").classList.remove("form-closed")));
+$("add-api-btn").setAttribute("aria-pressed", apiKind ? "true" : "false");
   $("add-bridge-btn").setAttribute("aria-pressed", apiKind ? "false" : "true");
   $("pf-provider-row").hidden = !apiKind;
   $("pf-model-row").hidden = !apiKind;
@@ -1023,6 +1061,7 @@ $("bridge-prompt-copy").addEventListener("click", async () => {
   $("bridge-prompt-copied").textContent = "복사했습니다. 비서에게 붙여넣으세요.";
 });
 function fillForm(p) {
+  if (p) $("ai-manage-dialog").classList.remove("form-closed");
   $("pf-delete").hidden = !p;
   editingId = p ? p.id : null;
   $("pf-form-title").textContent = p ? `AI 설정 — ${p.name}` : "AI 설정 — 새 AI";
@@ -1030,7 +1069,7 @@ function fillForm(p) {
   $("pf-id").disabled = !!p;
   $("pf-name").value = p ? p.name : "";
   $("pf-mention").value = p ? (p.mention_name || "") : "";
-  $("pf-color").value = p ? (p.badge_color || "#364571") : "#364571";
+  $("pf-color").value = p ? (p.badge_color || brandColor(p)) : brandColor({name: $("pf-name").value}); renderPalette();
   $("pf-kind").value = p && p.kind === "bridge" ? "bridge" : "api";
   if (p && p.provider) $("pf-provider").value = p.provider;
   $("pf-model").value = p ? (p.model || "") : "";
@@ -1040,7 +1079,7 @@ function fillForm(p) {
   $("pf-prompt").value = p ? (p.role_prompt || "") : "";
   $("pf-password").value = "";
   $("pf-active").checked = p ? !!p.active : true;
-  $("pf-temperature").value = p && p.temperature != null ? p.temperature : "";
+  $("pf-temperature").value = p && p.temperature != null ? (p.temperature < 0.5 ? "0.3" : p.temperature > 0.95 ? "1.2" : "0.7") : "0.7";
   $("pf-memory-scope").value = p ? (p.memory_scope || "recent") : "recent";
   $("pf-memory-count").value = p ? (p.memory_count || 20) : 20;
   $("admin-error").textContent = "";
@@ -1127,7 +1166,7 @@ function renderRoomInvite() {
     if (p.role === "owner") continue;
     const li = document.createElement("li");
     const span = document.createElement("span");
-    span.textContent = `${p.name} @${p.mention_name || p.name} (이 방) — 우클릭하면 내보내기`;
+    span.textContent = `${p.name} @${p.mention_name || p.name} (이 방)`;
     li.addEventListener("click", () => showParticipantFloating(p));
     li.addEventListener("contextmenu", (e) => { e.preventDefault(); showRemoveFloating(p); });
     li.append(span);
@@ -1169,7 +1208,7 @@ $("pf-save").addEventListener("click", async () => {
       await api(`/api/participants/${encodeURIComponent(editingId)}`,
                 {method: "PATCH", body: JSON.stringify(body)});
     } else {
-      body.id = $("pf-id").value.trim();
+      body.id = $("pf-id").value.trim() || ("ai-" + Date.now().toString(36) + Math.random().toString(36).slice(2,7));
       body.channel_id = currentChannelId; // 새 AI는 지금 방에만 들어간다
       const r = await api("/api/participants", {method: "POST", body: JSON.stringify(body)});
       editingId = r.participant.id;
