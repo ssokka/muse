@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.6"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.7"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -28,3 +28,9 @@ class DeleteAiTest(unittest.TestCase):
         app=(ROOT/"app.py").read_text(); js=(ROOT/"static/app.js").read_text(); html=(ROOT/"static/index.html").read_text()
         self.assertIn("def delete_participant",app); self.assertIn("owner_undeletable",app)
         self.assertIn("pf-delete",html); self.assertIn("이 AI 삭제",html); self.assertIn("pf-delete",js)
+
+class UnreadTest(unittest.TestCase):
+    def test_unread(self):
+        app=(ROOT/"app.py").read_text(); js=(ROOT/"static/app.js").read_text()
+        self.assertIn("read_state",app); self.assertIn("def mark_read",app)
+        self.assertIn("unread-total",js); self.assertIn("99+",js)

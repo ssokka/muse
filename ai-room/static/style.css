@@ -320,3 +320,6 @@ header { position: relative; z-index: 30; }
  .panel-divider{display:flex;position:fixed;top:45%;width:18px;height:64px;z-index:35;border-radius:6px}
  #side-divider{left:0}#status-divider{right:0}
 }
+
+#unread-total{display:none;background:#dc2626;color:#fff;border-radius:999px;min-width:20px;height:20px;padding:0 6px;font-size:12px;font-weight:700;align-items:center;justify-content:center;vertical-align:middle}
+@media(max-width:1023px){#unread-total:not([hidden]){display:inline-flex}}

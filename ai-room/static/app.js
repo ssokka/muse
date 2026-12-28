@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.6"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.7"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -466,6 +466,12 @@ $("reply-cancel-btn").addEventListener("click", () => {
   clearReplyEdit(); $("send-input").value = "";
 });
 
+function renderUnreadTotal() {
+  const total = channels.reduce((sum, c) => sum + (c.unread || 0), 0);
+  const el = $("unread-total");
+  el.hidden = total === 0;
+  el.textContent = total > 99 ? "99+" : String(total);
+}
 async function loadChannels() {
   const data = await api("/api/channels");
   channels = data.channels;
@@ -477,11 +483,12 @@ async function loadChannels() {
   sel.innerHTML = "";
   for (const c of channels) {
     const opt = document.createElement("option");
-    opt.value = c.id; opt.textContent = c.name + (c.is_default ? " (기본)" : "");
+    opt.value = c.id; opt.textContent = c.name + (c.is_default ? " (기본)" : "") + (c.unread ? ` (${c.unread})` : "");
     opt.selected = c.id === currentChannelId;
     sel.appendChild(opt);
   }
   const cur = channels.find((c) => c.id === currentChannelId);
+  renderUnreadTotal();
   const owner = me && me.role === "owner";
   $("channel-add-btn").hidden = !owner;
   // 기본 채널은 삭제할 수 없으므로 삭제 버튼을 숨긴다
@@ -510,6 +517,12 @@ async function poll() {
       appendMessage(m);
     }
     if (messages.length) $("messages").scrollTop = $("messages").scrollHeight;
+    if (currentChannelId) {
+      await api(`/api/channels/${currentChannelId}/read`, {method: "POST", body: "{}"}).catch(() => {});
+      const curCh = channels.find((c) => c.id === currentChannelId);
+      if (curCh) curCh.unread = 0;
+    }
+    await loadChannels().catch(() => {});
     renderTyping();
     renderMonitor(await api("/api/monitor").catch(() => null));
     await loadParticipants().catch(() => {});
