@@ -5,7 +5,9 @@
 | 프로젝트 | GitHub | Raw URL |
 |---|---|---|
 | ai-room | [context/ai-room.md](https://github.com/ssokka/muse/blob/main/context/ai-room.md) | https://raw.githubusercontent.com/ssokka/muse/main/context/ai-room.md |
+| ai-room 지시 이력 | [context/ai-room-log.md](https://github.com/ssokka/muse/blob/main/context/ai-room-log.md) | https://raw.githubusercontent.com/ssokka/muse/main/context/ai-room-log.md |
 | muse-tools | [context/muse-tools.md](https://github.com/ssokka/muse/blob/main/context/muse-tools.md) | https://raw.githubusercontent.com/ssokka/muse/main/context/muse-tools.md |
+| muse-tools 지시 이력 | [context/muse-tools-log.md](https://github.com/ssokka/muse/blob/main/context/muse-tools-log.md) | https://raw.githubusercontent.com/ssokka/muse/main/context/muse-tools-log.md |
 
 - 참고(기존 상태판): https://raw.githubusercontent.com/ssokka/muse/main/ai-room/STATUS.md
 
