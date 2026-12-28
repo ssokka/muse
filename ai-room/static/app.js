@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.14"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.15"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -638,7 +638,12 @@ function restoreDraft() {
   $("draft-saved").hidden = !v;
 }
 let draftTimer = null;
-$("send-input").addEventListener("input", () => {
+function autoGrowSend() {
+  const el = $("send-input");
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight, 120) + "px";
+}
+$("send-input").addEventListener("input", () => { autoGrowSend();
   clearTimeout(draftTimer);
   draftTimer = setTimeout(saveDraft, 1000);
 });
@@ -773,7 +778,12 @@ function pickMention(p) {
   closeMention();
   input.focus(); input.setSelectionRange(pos, pos);
 }
-$("send-input").addEventListener("input", () => {
+function autoGrowSend() {
+  const el = $("send-input");
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight, 120) + "px";
+}
+$("send-input").addEventListener("input", () => { autoGrowSend();
   const input = $("send-input");
   const before = input.value.slice(0, input.selectionStart);
   const match = before.match(/@([^\s@]*)$/);
@@ -792,6 +802,9 @@ $("send-input").addEventListener("input", () => {
   renderMention();
 });
 $("send-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && $("mention-box").hidden) {
+    e.preventDefault(); $("send-form").requestSubmit(); return;
+  }
   if ($("mention-box").hidden || !mentionItems.length) return;
   if (e.key === "ArrowDown") { e.preventDefault(); mentionIndex = (mentionIndex + 1) % mentionItems.length; renderMention(); }
   else if (e.key === "ArrowUp") { e.preventDefault(); mentionIndex = (mentionIndex - 1 + mentionItems.length) % mentionItems.length; renderMention(); }

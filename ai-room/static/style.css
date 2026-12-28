@@ -377,3 +377,15 @@ header{display:flex;flex-direction:column;gap:4px}
 ::-webkit-scrollbar-thumb:hover{background:#5a5e73}
 
 #ai-manage-dialog.form-closed .admin-form,#ai-manage-dialog.form-closed #pf-save,#ai-manage-dialog.form-closed #pf-new,#ai-manage-dialog.form-closed #pf-delete,#ai-manage-dialog.form-closed #pf-token{display:none}
+
+/* 1.1.15 하단 입력창 */
+#send-form{align-items:flex-end;flex-wrap:wrap}
+#send-input{resize:none;max-height:120px;overflow-y:auto;line-height:1.4}
+#attach-btn{font-size:18px;padding:10px}
+#reply-bar{display:flex;align-items:center;gap:8px;width:100%}
+#reply-bar[hidden]{display:none}
+#reply-bar-text{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#attach-chips{display:flex;gap:6px;width:100%;flex-wrap:nowrap;overflow-x:auto}
+#attach-chips[hidden]{display:none}
+#draft-saved{font-size:11px}
+@media(max-width:1023px){#send-form{position:sticky;bottom:0}}
