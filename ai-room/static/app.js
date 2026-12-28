@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.2"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.3"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -578,11 +578,23 @@ $("channel-delete-btn").addEventListener("click", async () => {
 });
 
 $("login-btn").addEventListener("click", async () => {
+  const btn = $("login-btn");
+  $("login-error").textContent = "";
+  btn.disabled = true; btn.textContent = "입장 중…";
   try {
     await api("/api/login", {method: "POST", body: JSON.stringify(
       {id: $("login-id").value.trim(), password: $("login-pw").value, otp: $("login-otp").value.trim()})});
-    await enter();
-  } catch (e) { $("login-error").textContent = "아이디 또는 비밀번호가 맞지 않아요."; }
+  } catch (e) {
+    $("login-error").textContent = "로그인 실패: " + (e.message || "아이디 또는 비밀번호가 맞지 않아요.");
+    btn.disabled = false; btn.textContent = "단톡방 입장하기";
+    return;
+  }
+  try {
+    await enter(); // 성공하면 단톡방 화면으로 넘어간다
+  } catch (e) {
+    $("login-error").textContent = "로그인은 됐지만 방을 불러오지 못했어요: " + e.message;
+    btn.disabled = false; btn.textContent = "단톡방 입장하기";
+  }
 });
 $("login-pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("login-btn").click(); });
 
