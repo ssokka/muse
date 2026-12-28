@@ -21,7 +21,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "1.1.13"
+VERSION = "1.1.14"
 CHANGELOG = "재생성·다른 AI 재질문·요약·첨부 독해·템플릿·사용량 그래프와 무료 한도 자동 멈춤·백업/복원·PWA 설치·오프라인 동기화를 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
@@ -279,15 +279,12 @@ class Room:
               INSERT INTO messages_fts(rowid, body) VALUES (new.id, new.body);
             END;
             """)
-            # 기본 채널 보장: 없으면 만들고, 채널 없는 기존 메시지는 기본 채널로 옮긴다(무손실)
+            # 1.1.14: 기본 채널을 일반 방으로 전환(삭제 없음), 자동 생성 중단.
+            # 채널 없는 메시지는 옛 기본 채널이 있으면 그 방으로, 없으면 NULL 보관.
             row=c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
-            if row is None:
-                cur=c.execute("INSERT INTO channels(name,is_default,created) VALUES(?,1,?)",
-                              ("기본 채널", time.time()))
-                default_id=cur.lastrowid
-            else:
-                default_id=row[0]
-            c.execute("UPDATE messages SET channel_id=? WHERE channel_id IS NULL", (default_id,))
+            if row is not None:
+                c.execute("UPDATE messages SET channel_id=? WHERE channel_id IS NULL", (row[0],))
+                c.execute("UPDATE channels SET is_default=0 WHERE is_default=1")
             if self._membership_migration:
                 # 기존 방·기존 참여자 연결을 그대로 보존한다(무손실 마이그레이션).
                 c.execute("INSERT OR IGNORE INTO channel_participants"
@@ -334,7 +331,7 @@ class Room:
         with self._db() as c:
             if c.execute("SELECT COUNT(*) FROM channel_participants").fetchone()[0]:
                 return
-            row = c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
+            row = c.execute("SELECT id FROM channels ORDER BY id LIMIT 1").fetchone()
             if row:
                 c.execute("INSERT OR IGNORE INTO channel_participants"
                           "(channel_id,participant_id,joined) "
@@ -441,7 +438,7 @@ class Room:
                 v=int(data[k])
                 if v<0: raise ValueError("bad_"+k)
                 self.limits[k]=v; self._set_state(k,str(v))
-        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.13)
+        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.14)
         return self.limits_settings()
 
     def user_for_token(self, token):
@@ -547,7 +544,7 @@ class Room:
         channel_id = data.get("channel_id")
         with self._db() as c:
             if channel_id is None:
-                row = c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
+                row = c.execute("SELECT channel_id FROM channel_participants WHERE participant_id=? ORDER BY channel_id LIMIT 1",(user["id"],)).fetchone() if False else c.execute("SELECT id FROM channels ORDER BY id LIMIT 1").fetchone()
                 channel_id = row[0] if row else None
             elif not c.execute("SELECT 1 FROM channels WHERE id=?", (channel_id,)).fetchone():
                 raise ValueError("unknown_channel")
@@ -814,7 +811,7 @@ class Room:
 
     def default_channel_id(self):
         with self._db() as c:
-            row=c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
+            row=c.execute("SELECT id FROM channels ORDER BY id LIMIT 1").fetchone()
         return row["id"] if row else None
 
     def create_channel(self, user, name):
@@ -833,19 +830,19 @@ class Room:
             c.execute("INSERT OR IGNORE INTO channel_participants"
                       "(channel_id,participant_id,joined) VALUES(?,?,?)",
                       (cid, user["id"], time.time()))
+            if c.execute("SELECT COUNT(*) FROM channels").fetchone()[0] == 1:
+                c.execute("UPDATE messages SET channel_id=? WHERE channel_id IS NULL", (cid,))
         return {"id":cid,"name":name,"is_default":False,
                 "member_ids":[user["id"]],"member_count":1}
 
     def delete_channel(self, user, channel_id):
-        """채널과 그 채널 메시지를 함께 삭제한다. 기본 채널은 삭제 불가. 주인만."""
+        """채널과 그 채널 메시지를 함께 삭제한다. 주인만, 확인 창을 거친다."""
         if user.get("role") != "owner":
             raise ValueError("owner_only")
         with self._db() as c:
             row=c.execute("SELECT * FROM channels WHERE id=?", (channel_id,)).fetchone()
             if row is None:
                 raise ValueError("unknown_channel")
-            if row["is_default"]:
-                raise ValueError("default_channel_undeletable")
             att_rows = c.execute(
                 "SELECT stored_name FROM attachments WHERE message_id IN "
                 "(SELECT id FROM messages WHERE channel_id=?)", (channel_id,)).fetchall()
@@ -1678,7 +1675,7 @@ class Room:
             self._post_system("무료 한도에 도달해 AI 호출을 자동으로 멈췄습니다. "
                               "주인이 재개하거나 한도를 올리면 다시 쓸 수 있습니다.")
         elif not reached and getattr(self, "auto_stopped", False):
-            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.13)
+            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.14)
             self.auto_stopped = False
             self._set_state("auto_stopped", "0")
             self._post_system("무료 한도 사용량이 한도 아래로 내려가 AI 호출을 다시 시작합니다.")

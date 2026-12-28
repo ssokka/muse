@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.13"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.14"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -544,7 +544,7 @@ async function loadChannels() {
   const data = await api("/api/channels");
   channels = data.channels;
   if (!channels.some((c) => c.id === currentChannelId)) {
-    const def = channels.find((c) => c.is_default) || channels[0];
+    const def = channels[0];
     currentChannelId = def ? def.id : null;
   }
   const sel = $("channel-select");
@@ -562,7 +562,7 @@ async function loadChannels() {
   const owner = me && me.role === "owner";
   $("channel-add-btn").hidden = !owner;
   // 기본 채널은 삭제할 수 없으므로 삭제 버튼을 숨긴다
-  $("channel-delete-btn").hidden = !(owner && cur && !cur.is_default);
+  $("channel-delete-btn").hidden = !(owner && cur);
 }
 
 function resetMessages() {
@@ -711,7 +711,7 @@ $("channel-add-btn").addEventListener("click", async () => {
 });
 $("channel-delete-btn").addEventListener("click", async () => {
   const cur = channels.find((c) => c.id === currentChannelId);
-  if (!cur || cur.is_default) return; // 기본 채널은 삭제 불가
+  if (!cur) return;
   // 플로팅 확인창: '삭제'를 눌러야 삭제, '취소'·ESC·바깥 클릭은 삭제하지 않음
   const ok = await floatingConfirm("방 삭제",
     `'${cur.name}' 방과 그 방 메시지를 모두 삭제할까요?`, "삭제");

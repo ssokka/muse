@@ -20,13 +20,11 @@ class ChannelTest(unittest.TestCase):
         self.tmp=tempfile.mkdtemp(); self.room=make_room(self.tmp)
         self.owner=self.room.participants["owner"]; self.ai=self.room.participants["muse"]
 
-    def test_default_channel_seeded_and_undeletable(self):
+    def test_no_default_channel_auto_created(self):
         chans=self.room.list_channels()
-        self.assertEqual(len(chans),1); self.assertTrue(chans[0]["is_default"])
-        with self.assertRaises(ValueError) as cm:
-            self.room.delete_channel(self.owner, chans[0]["id"])
-        self.assertEqual(str(cm.exception),"default_channel_undeletable")
-        self.assertEqual(len(self.room.list_channels()),1)
+        self.assertTrue(all(not c["is_default"] for c in chans))
+        self.room.delete_channel(self.owner, chans[0]["id"])
+        self.assertEqual(self.room.list_channels(),[])
 
     def test_delete_channel_removes_its_messages_only(self):
         ch=self.room.create_channel(self.owner,"작업")
@@ -76,7 +74,7 @@ class ChannelTest(unittest.TestCase):
             self.assertEqual([c["name"] for c in data["channels"]],["기본 채널"])
             default_id=data["channels"][0]["id"]
             code,data,_=req("DELETE",f"/api/channels/{default_id}",cookie=cookie)
-            self.assertEqual(code,400); self.assertEqual(data["error"],"default_channel_undeletable")
+            self.assertEqual(code,200)
             code,_,_=req("DELETE",f"/api/channels/{default_id}")
             self.assertEqual(code,401)
         finally:
@@ -87,7 +85,7 @@ class ChannelTest(unittest.TestCase):
         html=(root/"static/index.html").read_text(encoding="utf-8")
         js=(root/"static/app.js").read_text(encoding="utf-8")
         self.assertIn('id="channel-delete-btn"',html); self.assertIn("방 삭제",html)
-        self.assertIn("cur.is_default",js); self.assertIn('method: "DELETE"',js)
+        self.assertNotIn("cur.is_default",js); self.assertIn('method: "DELETE"',js)
 
 if __name__=="__main__":
     unittest.main()
