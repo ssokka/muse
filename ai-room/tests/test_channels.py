@@ -48,6 +48,14 @@ class ChannelTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.room.delete_channel(self.ai,ch["id"])
 
+    def test_channel_description_saved_and_listed(self):
+        ch=self.room.create_channel(self.owner,"설명방","  채널 설명이에요  ")
+        self.assertEqual(ch["description"],"채널 설명이에요")
+        listed=[c for c in self.room.list_channels() if c["id"]==ch["id"]][0]
+        self.assertEqual(listed["description"],"채널 설명이에요")
+        with self.assertRaises(ValueError):
+            self.room.create_channel(self.owner,"긴설명","가"*256)
+
     def test_http_delete_api(self):
         srv=ThreadingHTTPServer(("127.0.0.1",0),make_handler(self.room))
         threading.Thread(target=srv.serve_forever,daemon=True).start()

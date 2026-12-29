@@ -6,7 +6,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.63"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.64"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -626,7 +626,8 @@ async function loadChannels() {
     li.className = "room-item" + (c.id === currentChannelId ? " active" : "");
     const name = document.createElement("span"); name.className = "room-item-name"; name.textContent = c.name;
     li.appendChild(name);
-    if (c.pinned) { const pv = document.createElement("span"); pv.className = "room-item-preview"; pv.textContent = c.pinned.preview; li.appendChild(pv); }
+    if (c.description) { const dv = document.createElement("span"); dv.className = "room-item-preview room-item-desc"; dv.textContent = c.description; dv.title = c.description; li.appendChild(dv); }
+    else if (c.pinned) { const pv = document.createElement("span"); pv.className = "room-item-preview"; pv.textContent = c.pinned.preview; li.appendChild(pv); }
     if (c.unread) { const b = document.createElement("span"); b.className = "unread-badge" + ((c.muted || (JSON.parse(localStorage.getItem("airoom-muted") || "[]").includes(c.id))) ? " muted" : ""); b.setAttribute("aria-label", "안 읽은 글 " + c.unread + "개"); b.textContent = c.unread > 99 ? "99+" : c.unread; li.appendChild(b); }
     li.addEventListener("contextmenu", (e) => { e.preventDefault(); showRoomMenu(c, e.clientX, e.clientY); });
     li.addEventListener("click", async () => {
@@ -636,6 +637,8 @@ async function loadChannels() {
     });
     rl.appendChild(li);
   }
+  const rd = $("room-desc");
+  if (rd) { rd.textContent = cur && cur.description ? cur.description : ""; rd.title = rd.textContent; rd.hidden = !rd.textContent; }
   renderUnreadTotal(); renderPinBar();
   $("no-room").hidden = channels.length > 0;
   $("send-form").hidden = channels.length === 0;
@@ -1884,15 +1887,26 @@ $("new-group-next")?.addEventListener("click", () => {
   $("new-group-name-row").hidden = false; $("new-group-name").focus();
 });
 $("new-group-prev")?.addEventListener("click", () => { $("new-group-name-row").hidden = true; });
-async function createRoomAndOpen(name, inviteIds) {
-  const data = await api("/api/channels", {method: "POST", body: JSON.stringify({name})});
+async function createRoomAndOpen(name, inviteIds, description) {
+  const data = await api("/api/channels", {method: "POST",
+    body: JSON.stringify({name, description: (description || "").trim()})});
+  const inviteFailures = [];
   for (const pid of inviteIds || []) {
     try { await api(`/api/channels/${data.channel.id}/participants`,
-      {method: "POST", body: JSON.stringify({participant_id: pid})}); } catch (e) {}
+      {method: "POST", body: JSON.stringify({participant_id: pid})}); }
+    catch (e) {
+      const p = (allParticipants || []).find((x) => x.id === pid);
+      inviteFailures.push(`${p ? p.name : pid}: ${e.message}`);
+    }
   }
   currentChannelId = data.channel.id;
   closeComposePanels(); resetMessages();
   await loadChannels(); await loadParticipants(); await poll();
+  if (inviteFailures.length) {
+    await floatingAlert("초대하지 못한 참가자가 있어요",
+      inviteFailures.join("\n") + "\n그룹은 만들어졌어요. AI 관리에서 다시 초대할 수 있어요.");
+  }
+  return data.channel;
 }
 $("new-group-confirm")?.addEventListener("click", async () => {
   const name = $("new-group-name").value.trim(); if (!name) return;
@@ -1904,7 +1918,9 @@ $("new-channel-name")?.addEventListener("input", () => {
 });
 $("new-channel-confirm")?.addEventListener("click", async () => {
   const name = $("new-channel-name").value.trim(); if (!name) return;
-  try { await createRoomAndOpen(name, []); }
+  try { await createRoomAndOpen(name, [], $("new-channel-desc").value);
+    $("new-channel-name").value = ""; $("new-channel-desc").value = "";
+    $("new-channel-confirm").disabled = true; }
   catch (err) { await floatingAlert("채널을 만들지 못했어요", err.message); }
 });
 $("row-menu-send")?.addEventListener("click", () => { if (rowMenuTarget) startMessageTo(rowMenuTarget); });

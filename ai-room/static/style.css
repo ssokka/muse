@@ -928,3 +928,8 @@ body.compose-open #side{display:block!important}
 html[data-theme="light"] .compose-head h2{color:#000!important}
 html[data-theme="dark"] .compose-head h2{color:#fff!important}
 .compose-next .tg-icon,#compose-btn .tg-icon{filter:invert(1)!important}
+
+/* 1.1.64 새 채널 설명 표시: 헤더 설명·방 목록 미리보기 (테두리 없음, 8px 규칙 유지) */
+#room-desc{font-size:12px;opacity:.72;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room-item.active .room-item-desc{color:inherit;opacity:.85}
+@media (max-width:760px){#room-desc{max-width:110px}}

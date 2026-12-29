@@ -21,7 +21,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "1.1.63"
+VERSION = "1.1.64"
 CHANGELOG = "재생성·다른 AI 재질문·요약·첨부 독해·템플릿·사용량 그래프와 무료 한도 자동 멈춤·백업/복원·PWA 설치·오프라인 동기화를 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
@@ -209,7 +209,8 @@ class Room:
               created REAL NOT NULL, updated REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS channels(
               id INTEGER PRIMARY KEY AUTOINCREMENT,
-              name TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0,
+              name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+              is_default INTEGER NOT NULL DEFAULT 0,
               created REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS channel_participants(
               channel_id INTEGER NOT NULL, participant_id TEXT NOT NULL,
@@ -227,6 +228,9 @@ class Room:
                 c.execute("ALTER TABLE participants ADD COLUMN totp_pending_enc TEXT")
             for _col,_ddl in (("temperature","REAL"),("memory_scope","TEXT"),("memory_count","INTEGER")):
                 if _col not in cols: c.execute(f"ALTER TABLE participants ADD COLUMN {_col} {_ddl}")
+            ccols=[r[1] for r in c.execute("PRAGMA table_info(channels)")]
+            if "description" not in ccols:  # 1.1.64 새 채널 설명 저장
+                c.execute("ALTER TABLE channels ADD COLUMN description TEXT NOT NULL DEFAULT ''")
             scols=[r[1] for r in c.execute("PRAGMA table_info(sessions)")]
             for _col,_ddl in (("created","REAL"),("device","TEXT")):
                 if _col not in scols: c.execute(f"ALTER TABLE sessions ADD COLUMN {_col} {_ddl}")
@@ -706,7 +710,8 @@ class Room:
                 "SELECT p.channel_id,p.message_id,m.body FROM pinned_messages p "
                 "JOIN messages m ON m.id=p.message_id WHERE m.deleted_at IS NULL"):
                 pinned[cid]={"message_id":mid,"preview":(body or "")[:50]}
-        out=[{"id":r["id"],"name":r["name"],"is_default":bool(r["is_default"]),
+        out=[{"id":r["id"],"name":r["name"],"description":(r["description"] or ""),
+              "is_default":bool(r["is_default"]),
               "pinned":pinned.get(r["id"]),
               "member_ids":members.get(r["id"],[]),
               "unread":unread.get(r["id"],0),
@@ -815,17 +820,20 @@ class Room:
             row=c.execute("SELECT id FROM channels ORDER BY id LIMIT 1").fetchone()
         return row["id"] if row else None
 
-    def create_channel(self, user, name):
+    def create_channel(self, user, name, description=""):
         if user.get("role") != "owner":
             raise ValueError("owner_only")
         name=(name or "").strip()
+        description=(description or "").strip()
         if not name or len(name)>50:
             raise ValueError("bad_channel_name")
+        if len(description)>255:
+            raise ValueError("bad_channel_description")
         with self._db() as c:
             if c.execute("SELECT 1 FROM channels WHERE name=?", (name,)).fetchone():
                 raise ValueError("channel_exists")
-            cur=c.execute("INSERT INTO channels(name,is_default,created) VALUES(?,0,?)",
-                          (name, time.time()))
+            cur=c.execute("INSERT INTO channels(name,description,is_default,created) VALUES(?,?,0,?)",
+                          (name, description, time.time()))
             cid=cur.lastrowid
             # 새 방은 주인 혼자 있는 빈 방으로 시작한다. AI는 초대해서 불러온다.
             c.execute("INSERT OR IGNORE INTO channel_participants"
@@ -833,7 +841,7 @@ class Room:
                       (cid, user["id"], time.time()))
             if c.execute("SELECT COUNT(*) FROM channels").fetchone()[0] == 1:
                 c.execute("UPDATE messages SET channel_id=? WHERE channel_id IS NULL", (cid,))
-        return {"id":cid,"name":name,"is_default":False,
+        return {"id":cid,"name":name,"description":description,"is_default":False,
                 "member_ids":[user["id"]],"member_count":1}
 
     def delete_channel(self, user, channel_id):
@@ -2194,7 +2202,7 @@ def make_handler(room):
                 return self._json(403, {"error": "owner_only"})
             try:
                 if u.path == "/api/channels":
-                    return self._json(201, {"channel": room.create_channel(user, str(data.get("name", "")))})
+                    return self._json(201, {"channel": room.create_channel(user, str(data.get("name", "")), str(data.get("description", data.get("desc", "")) or ""))})
                 m = re.fullmatch(r"/api/channels/(\d+)/delete", u.path)
                 if m:
                     return self._json(200, {"deleted": room.delete_channel(user, int(m.group(1)))})
