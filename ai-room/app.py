@@ -21,7 +21,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "1.1.22"
+VERSION = "1.1.23"
 CHANGELOG = "재생성·다른 AI 재질문·요약·첨부 독해·템플릿·사용량 그래프와 무료 한도 자동 멈춤·백업/복원·PWA 설치·오프라인 동기화를 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
@@ -279,7 +279,7 @@ class Room:
               INSERT INTO messages_fts(rowid, body) VALUES (new.id, new.body);
             END;
             """)
-            # 1.1.22: 기본 채널을 일반 방으로 전환(삭제 없음), 자동 생성 중단.
+            # 1.1.23: 기본 채널을 일반 방으로 전환(삭제 없음), 자동 생성 중단.
             # 채널 없는 메시지는 옛 기본 채널이 있으면 그 방으로, 없으면 NULL 보관.
             row=c.execute("SELECT id FROM channels WHERE is_default=1 ORDER BY id LIMIT 1").fetchone()
             if row is not None:
@@ -438,7 +438,7 @@ class Room:
                 v=int(data[k])
                 if v<0: raise ValueError("bad_"+k)
                 self.limits[k]=v; self._set_state(k,str(v))
-        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.22)
+        self.check_free_limit()  # 한도 상향 시 자동 멈춤 즉시 해제 판정(1.1.23)
         return self.limits_settings()
 
     def user_for_token(self, token):
@@ -1675,7 +1675,7 @@ class Room:
             self._post_system("무료 한도에 도달해 AI 호출을 자동으로 멈췄습니다. "
                               "주인이 재개하거나 한도를 올리면 다시 쓸 수 있습니다.")
         elif not reached and getattr(self, "auto_stopped", False):
-            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.22)
+            # 한도 상향 등으로 사용량이 새 한도 아래면 자동 멈춤 해제·재개(1.1.23)
             self.auto_stopped = False
             self._set_state("auto_stopped", "0")
             self._post_system("무료 한도 사용량이 한도 아래로 내려가 AI 호출을 다시 시작합니다.")

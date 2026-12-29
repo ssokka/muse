@@ -450,3 +450,12 @@ header{display:flex;flex-direction:column;gap:4px}
 .attachment-download{align-self:flex-end}
 .image-large img{max-width:90vw;max-height:85dvh}
 .image-large-close{float:right}
+
+/* 1.1.23 로그인 카드 */
+#login{display:flex;align-items:center;justify-content:center;min-height:100dvh;padding:16px}
+.login-card{display:flex;flex-direction:column;gap:10px;width:min(380px,100%)}
+.login-mark,.login-card h1,.login-sub{text-align:center}
+.login-card label{display:flex;flex-direction:column;gap:4px}
+#login-btn{width:100%}
+#login-error{color:#f06a6a;text-align:center}
+.login-reset{font-size:12px}
