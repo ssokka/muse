@@ -70,10 +70,28 @@
   <aside id="side" aria-label="방 목록과 참여자">
     <div class="panel-head room-list-head">
       <h2>방</h2>
-      <button id="room-add-btn" type="button" class="btn btn-ghost" aria-label="방 추가" title="방 추가">+</button>
+      <button id="folder-btn" type="button" class="btn btn-ghost" aria-label="폴더">📁</button><button id="room-add-btn" type="button" class="btn btn-ghost" aria-label="방 추가" title="방 추가">+</button>
     </div>
     <input id="room-search" placeholder="검색" aria-label="방 검색" class="field">
-    <ul id="room-list"></ul>
+    <div id="folder-tabs" hidden></div><ul id="room-list"></ul>
+    <div id="folder-panel" hidden>
+      <div class="folder-head"><button id="folder-back" type="button" class="btn btn-ghost" aria-label="뒤로">‹</button><h2>채팅 폴더</h2></div>
+      <p class="folder-desc">대화 정리·공유</p><h3>폴더</h3>
+      <div class="folder-row"><span>📁</span><span><b>모든 대화</b><br><small>방 수</small></span></div>
+      <h3>추천 폴더</h3>
+      <div class="folder-row"><span>👤</span><span><b>개인</b><br><small>개인 대화</small></span><span class="folder-plus">+</span></div>
+      <div class="folder-row"><span>👥</span><span><b>그룹</b><br><small>그룹 대화</small></span><span class="folder-plus">+</span></div>
+      <div class="folder-row"><span>📣</span><span><b>채널</b><br><small>채널 대화</small></span><span class="folder-plus">+</span></div>
+      <div class="folder-row"><span>●</span><span><b>안 읽음</b><br><small>안 읽은 대화</small></span><span class="folder-plus">+</span></div>
+      <button id="folder-new" type="button" class="btn btn-primary folder-new">새 폴더 만들기</button>
+    </div>
+    <div id="folder-create" hidden>
+      <div class="folder-head"><button id="folder-create-back" type="button" class="btn btn-ghost" aria-label="뒤로">‹</button><h2>새 폴더</h2><button id="folder-check" type="button" class="btn btn-primary folder-check" aria-label="확인">✓</button></div>
+      <label>폴더 이름 <input id="folder-name" class="field" placeholder="폴더 이름 😊"></label>
+      <div class="folder-row"><span>포함된 대화</span><small>0</small><span class="folder-plus">›</span></div>
+      <div class="folder-row"><span>제외된 대화</span><small>0</small><span class="folder-plus">›</span></div>
+      <p class="folder-desc">포함할 대화를 골라요</p>
+    </div>
     <div id="room-menu" hidden></div>
     <div class="panel-head participants-head" hidden>
       <h2>이 방 참여자</h2>
