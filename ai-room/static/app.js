@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.20"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.21"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1379,7 +1379,7 @@ $("summary-btn").addEventListener("click", async () => {
     const r = await api(`/api/channels/${currentChannelId}/summary`,
       {method: "POST", body: JSON.stringify({count: 50})});
     await poll();
-    if (r.summary) await floatingAlert("대화 요약", r.summary.slice(0, 3000));
+    if (r.summary) renderSummaryCard(r.summary.slice(0, 3000));
   } catch (err) { await floatingAlert("요약하지 못했어요", err.message); }
 });
 async function loadTemplates() {
@@ -1468,3 +1468,31 @@ $("search-btn-modal").addEventListener("click", () => { $("search-input").value 
 $("typing-work").addEventListener("click", () => {
   document.getElementById("room").classList.remove("status-collapsed");
 });
+
+function renderSummaryCard(text) {
+  const card = document.createElement("article");
+  card.className = "msg summary-card";
+  const head = document.createElement("div"); head.className = "summary-head";
+  const badge = document.createElement("span"); badge.className = "summary-badge"; badge.textContent = "요약";
+  const time = document.createElement("span"); time.textContent = new Date().toLocaleString("ko-KR");
+  const menu = document.createElement("button");
+  menu.type = "button"; menu.className = "btn btn-ghost"; menu.textContent = "⋯";
+  menu.setAttribute("aria-label", "요약 다시 만들기"); menu.title = "요약 다시 만들기";
+  menu.addEventListener("click", () => $("summary-btn").click());
+  head.append(badge, time, menu);
+  const body = document.createElement("div"); body.className = "summary-body";
+  body.textContent = text;
+  card.append(head, body);
+  if (text.split("\n").length > 10) {
+    body.classList.add("collapsed");
+    const toggle = document.createElement("button");
+    toggle.type = "button"; toggle.className = "btn btn-ghost summary-toggle"; toggle.textContent = "펴기";
+    toggle.addEventListener("click", () => {
+      body.classList.toggle("collapsed");
+      toggle.textContent = body.classList.contains("collapsed") ? "펴기" : "접기";
+    });
+    card.appendChild(toggle);
+  }
+  $("messages").appendChild(card);
+  card.scrollIntoView({block: "end"});
+}
