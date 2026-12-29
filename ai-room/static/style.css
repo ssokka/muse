@@ -834,3 +834,40 @@ html[data-theme="light"] .sender-badge-person{background:#dbeafe!important;color
 html[data-theme="light"] .sender-badge-ai{background:#dcfce7!important;color:#14532d!important}
 html[data-theme="dark"] .sender-badge-person{background:#1e3a8a!important;color:#dbeafe!important}
 html[data-theme="dark"] .sender-badge-ai{background:#14532d!important;color:#bbf7d0!important}
+
+/* 1.1.61 메시지·지식·할일 탭과 지식 패널 (텔레그램 기준, 기능 아이디어만)
+   색상 출처: Ajaxy/telegram-tt src/styles/themes.json GPL v3
+   라이트 primary #3390EC, 다크 primary #8774E1, 배경 라이트 #FFFFFF/다크 #212121
+   아이콘 출처: static/ICONS.md (Ajaxy/telegram-tt font-icons, GPL v3) */
+#room-tabs{display:flex;flex-direction:row;gap:6px;padding:6px 10px;flex-wrap:nowrap}
+.room-tab{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:8px!important;padding:8px 14px;font-weight:700;cursor:pointer;background:transparent;color:inherit;opacity:.75}
+.room-tab .tg-icon{width:18px;height:18px}
+html[data-theme="light"] .room-tab.active{background:#3390ec!important;color:#fff!important;opacity:1}
+html[data-theme="dark"] .room-tab.active{background:#8774e1!important;color:#fff!important;opacity:1}
+#knowledge-panel,#todo-panel{grid-area:msgs;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+html[data-theme="dark"] #knowledge-panel,html[data-theme="dark"] #todo-panel{background:#0e1621!important;color:#fff!important}
+html[data-theme="light"] #knowledge-panel,html[data-theme="light"] #todo-panel{background:#F4F4F5!important;color:#000!important}
+.knowledge-card{border-radius:8px!important;padding:14px;display:flex;flex-direction:column;gap:8px;max-width:760px;width:100%;margin:0 auto;box-sizing:border-box}
+html[data-theme="dark"] .knowledge-card{background:#212121!important;color:#fff!important}
+html[data-theme="light"] .knowledge-card{background:#fff!important;color:#000!important}
+.knowledge-card h2{margin:0;font-size:15px}
+.knowledge-card .field{border-radius:8px!important;width:100%;box-sizing:border-box;padding:10px 12px}
+html[data-theme="dark"] .knowledge-card .field{background:#2c2c2e!important;color:#fff!important}
+html[data-theme="light"] .knowledge-card .field{background:#f4f4f5!important;color:#000!important}
+.knowledge-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.knowledge-actions .btn{border-radius:8px!important}
+#knowledge-rule-state{margin-right:auto;font-size:13px;opacity:.75}
+.knowledge-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.knowledge-item{display:flex;align-items:flex-start;gap:10px;border-radius:8px!important;padding:10px 12px}
+html[data-theme="dark"] .knowledge-item{background:#2c2c2e!important;color:#fff!important}
+html[data-theme="light"] .knowledge-item{background:#f4f4f5!important;color:#000!important}
+.knowledge-item-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.knowledge-item-main b,.knowledge-item-main span,.knowledge-item-main a{overflow-wrap:anywhere}
+.knowledge-item-main a{color:#3390ec}
+html[data-theme="dark"] .knowledge-item-main a{color:#a79bff}
+.knowledge-delete{flex:none;display:inline-flex;align-items:center;gap:4px;border-radius:8px!important}
+html[data-theme="light"] .knowledge-delete{background:#fff!important;color:#b91c1c!important;border:1px solid #dadce0!important}
+html[data-theme="dark"] .knowledge-delete{background:#212121!important;color:#ffb4ab!important;border:1px solid #303030!important}
+.knowledge-delete .tg-icon{width:16px;height:16px}
+.knowledge-empty{margin:0;opacity:.75}
+body.mobile-list-open #knowledge-panel,body.mobile-list-open #todo-panel{display:none!important}

@@ -6,7 +6,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.60"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.62"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1700,3 +1700,74 @@ $("contacts-add")?.addEventListener("click",()=>$("contact-dialog").showModal())
 $("contact-close")?.addEventListener("click",()=>$("contact-dialog").close());
 $("contact-cancel")?.addEventListener("click",()=>$("contact-dialog").close());
 for(const id of ["contact-name","contact-phone"]) $(id)?.addEventListener("input",()=>{$("contact-save").disabled=!($("contact-name").value&&$("contact-phone").value);});
+
+// 1.1.61 메시지·지식·할일 탭, 지식(방 규칙·메모·링크) 저장
+let currentTab = "messages", knowledgeLoadedChannel = null;
+function setRoomTab(tab) {
+  currentTab = tab;
+  for (const b of document.querySelectorAll(".room-tab")) {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  const msg = tab === "messages";
+  $("messages").hidden = !msg;
+  $("messages-empty").hidden = !msg || $("messages").children.length > 0 || !currentChannelId;
+  $("send-form").hidden = !msg;
+  if (!msg) { $("typing").hidden = true; $("pin-bar").hidden = true; $("saved-empty").hidden = true; }
+  $("knowledge-panel").hidden = tab !== "knowledge";
+  $("todo-panel").hidden = tab !== "todo";
+  if (tab === "knowledge") loadKnowledge();
+}
+for (const b of document.querySelectorAll(".room-tab"))
+  b.addEventListener("click", () => setRoomTab(b.dataset.tab));
+function knowledgeItemEl(item, isLink) {
+  const li = document.createElement("li"); li.className = "knowledge-item";
+  const main = document.createElement("span"); main.className = "knowledge-item-main";
+  const title = document.createElement("b"); title.textContent = item.title; main.appendChild(title);
+  if (isLink) {
+    const a = document.createElement("a"); a.href = item.url; a.textContent = item.url;
+    a.target = "_blank"; a.rel = "noopener noreferrer"; main.appendChild(a);
+  } else {
+    const body = document.createElement("span"); body.textContent = item.body; main.appendChild(body);
+  }
+  const del = document.createElement("button"); del.type = "button";
+  del.className = "btn btn-ghost knowledge-delete"; del.setAttribute("aria-label", "삭제");
+  del.innerHTML = '<img class="tg-icon" src="/static/tg-delete.svg" alt="">삭제';
+  del.addEventListener("click", async () => {
+    await api(`/api/knowledge/${item.id}`, {method: "DELETE"}); loadKnowledge(true);
+  });
+  li.append(main, del); return li;
+}
+async function loadKnowledge(force) {
+  if (!currentChannelId) return;
+  if (!force && knowledgeLoadedChannel === currentChannelId && $("knowledge-rule").value) return;
+  const data = await api(`/api/channels/${currentChannelId}/knowledge`);
+  knowledgeLoadedChannel = currentChannelId;
+  $("knowledge-rule").value = data.rule || "";
+  const ml = $("memo-list"); ml.innerHTML = "";
+  for (const m of data.memos || []) ml.appendChild(knowledgeItemEl(m, false));
+  const ll = $("link-list"); ll.innerHTML = "";
+  for (const l of data.links || []) ll.appendChild(knowledgeItemEl(l, true));
+}
+$("knowledge-rule-save")?.addEventListener("click", async () => {
+  if (!currentChannelId) return;
+  await api(`/api/channels/${currentChannelId}/knowledge`, {method: "POST",
+    body: JSON.stringify({kind: "rule", body: $("knowledge-rule").value})});
+  $("knowledge-rule-state").textContent = "저장됨"; loadKnowledge(true);
+});
+$("memo-add")?.addEventListener("click", async () => {
+  if (!currentChannelId) return;
+  await api(`/api/channels/${currentChannelId}/knowledge`, {method: "POST",
+    body: JSON.stringify({kind: "memo", title: $("memo-title").value, body: $("memo-body").value})});
+  $("memo-title").value = ""; $("memo-body").value = ""; loadKnowledge(true);
+});
+$("link-add")?.addEventListener("click", async () => {
+  if (!currentChannelId) return;
+  await api(`/api/channels/${currentChannelId}/knowledge`, {method: "POST",
+    body: JSON.stringify({kind: "link", title: $("link-title").value, url: $("link-url").value})});
+  $("link-title").value = ""; $("link-url").value = ""; loadKnowledge(true);
+});
+setInterval(() => {
+  if (currentTab === "knowledge" && currentChannelId && knowledgeLoadedChannel !== currentChannelId)
+    loadKnowledge(true);
+}, 1000);

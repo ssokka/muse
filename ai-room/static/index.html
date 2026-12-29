@@ -58,6 +58,11 @@
       <button id="logout-btn" type="button" class="btn btn-secondary">로그아웃</button>
       </div>
     </div>
+    <nav id="room-tabs" role="tablist" aria-label="방 탭">
+      <button type="button" role="tab" class="btn btn-ghost room-tab active" data-tab="messages" aria-selected="true"><img class="tg-icon" src="/static/tg-channel.svg" alt="">메시지</button>
+      <button type="button" role="tab" class="btn btn-ghost room-tab" data-tab="knowledge" aria-selected="false"><img class="tg-icon" src="/static/tg-bookmark.svg" alt="">지식</button>
+      <button type="button" role="tab" class="btn btn-ghost room-tab" data-tab="todo" aria-selected="false"><img class="tg-icon" src="/static/tg-check.svg" alt="">할일</button>
+    </nav>
     <div id="search-row" hidden>
       <input id="search-input-mobile" placeholder="메시지 검색" aria-label="메시지 검색" class="field">
       <button id="search-btn-mobile" type="button" class="btn btn-secondary">검색</button>
@@ -120,6 +125,30 @@
   <div id="pin-bar" hidden><button id="pin-bar-btn" type="button" class="btn btn-ghost"></button></div>
   <div id="saved-empty" class="saved-empty" hidden><div class="saved-card"><div class="saved-icon"><img class="tg-icon" src="/static/tg-bookmark.svg" alt="저장한 메시지"></div><b>메시지를 여기에 저장하세요</b><p>전달로 저장한 글이 여기에 모여요</p></div></div><main id="messages" aria-live="polite" aria-label="메시지"></main>
   <div id="messages-empty" class="empty-state" hidden><p>아직 메시지가 없어요</p><p>@멘션으로 AI를 불러 보세요</p></div>
+  <section id="knowledge-panel" hidden aria-label="지식">
+    <div class="knowledge-card">
+      <h2>방 규칙</h2>
+      <textarea id="knowledge-rule" class="field" rows="3" placeholder="이 방 규칙을 적어 주세요" aria-label="방 규칙"></textarea>
+      <div class="knowledge-actions"><span id="knowledge-rule-state" aria-live="polite"></span><button id="knowledge-rule-save" type="button" class="btn btn-primary">규칙 저장</button></div>
+    </div>
+    <div class="knowledge-card">
+      <h2>메모</h2>
+      <input id="memo-title" class="field" placeholder="메모 제목" aria-label="메모 제목">
+      <textarea id="memo-body" class="field" rows="2" placeholder="메모 내용" aria-label="메모 내용"></textarea>
+      <div class="knowledge-actions"><button id="memo-add" type="button" class="btn btn-primary">메모 추가</button></div>
+      <ul id="memo-list" class="knowledge-list"></ul>
+    </div>
+    <div class="knowledge-card">
+      <h2>링크</h2>
+      <input id="link-title" class="field" placeholder="링크 제목" aria-label="링크 제목">
+      <input id="link-url" class="field" placeholder="https:// 주소" aria-label="링크 주소" inputmode="url">
+      <div class="knowledge-actions"><button id="link-add" type="button" class="btn btn-primary">링크 추가</button></div>
+      <ul id="link-list" class="knowledge-list"></ul>
+    </div>
+  </section>
+  <section id="todo-panel" hidden aria-label="할일">
+    <div class="knowledge-card"><h2>할일</h2><p class="knowledge-empty">아직 할일이 없어요</p></div>
+  </section>
 
   <div id="status-divider" class="panel-divider" role="separator" aria-label="작업 모니터 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절"><img class="tg-icon" src="/static/tg-more.svg" alt="구분선"></div>
   <!-- 오른쪽 작업 모니터 패널: 상태·입력 중·전달 창구·비상 정지 -->

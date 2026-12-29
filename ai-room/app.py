@@ -21,7 +21,7 @@ from gateway import (PROVIDERS, ApiClient, ApiError, GeminiClient,
                      decrypt_api_key, encrypt_api_key, parse_mentions)
 
 BASE = Path(__file__).resolve().parent
-VERSION = "1.1.60"
+VERSION = "1.1.62"
 CHANGELOG = "재생성·다른 AI 재질문·요약·첨부 독해·템플릿·사용량 그래프와 무료 한도 자동 멈춤·백업/복원·PWA 설치·오프라인 동기화를 추가했어요."
 CHAT_RETENTION_SEC = 30 * 86400  # 잡담 30일 자동 삭제(AGENTS 확정본)
 SECRET_WARNING = ("AI_ROOM_SECRET을 잃거나 바꾸면 저장된 API 키를 복호화할 수 없습니다. "
@@ -238,6 +238,7 @@ class Room:
             CREATE TABLE IF NOT EXISTS read_state(user_id TEXT,channel_id INTEGER,last_read_id INTEGER DEFAULT 0,PRIMARY KEY(user_id,channel_id));
             CREATE TABLE IF NOT EXISTS invite_links(id INTEGER PRIMARY KEY AUTOINCREMENT,token_hash TEXT,channel_id INTEGER,expires REAL,used_by TEXT,created REAL);
             CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY AUTOINCREMENT,owner_id TEXT NOT NULL,name TEXT NOT NULL,body TEXT NOT NULL,created REAL NOT NULL,updated REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS knowledge_items(id INTEGER PRIMARY KEY AUTOINCREMENT,channel_id INTEGER NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',body TEXT NOT NULL DEFAULT '',url TEXT NOT NULL DEFAULT '',created_by TEXT NOT NULL,created REAL NOT NULL,updated REAL NOT NULL);
             """)
             mcols=[r[1] for r in c.execute("PRAGMA table_info(messages)")]
             if "channel_id" not in mcols:
@@ -1639,6 +1640,68 @@ class Room:
             text = text.replace("{" + str(k) + "}", str(v))
         return {"id": tid, "name": row["name"], "text": text}
 
+    # 1.1.61 지식 탭: 방 규칙·메모·링크 (방별 저장, 재열어도 유지)
+    def _knowledge_check(self, user, channel_id):
+        try: cid = int(channel_id)
+        except (TypeError, ValueError): raise ValueError("unknown_channel")
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM channels WHERE id=?", (cid,)).fetchone():
+                raise ValueError("unknown_channel")
+        if user.get("role") != "owner" and not self.is_channel_member(cid, user["id"]):
+            raise ValueError("not_channel_member")
+        return cid
+
+    def list_knowledge(self, user, channel_id):
+        cid = self._knowledge_check(user, channel_id)
+        with self._db() as c:
+            rows = c.execute("SELECT * FROM knowledge_items WHERE channel_id=? ORDER BY id", (cid,)).fetchall()
+        rule, memos, links = "", [], []
+        for r in rows:
+            item = {"id": r["id"], "kind": r["kind"], "title": r["title"],
+                    "body": r["body"], "url": r["url"], "created_by": r["created_by"]}
+            if r["kind"] == "rule": rule = r["body"]
+            elif r["kind"] == "memo": memos.append(item)
+            elif r["kind"] == "link": links.append(item)
+        return {"channel_id": cid, "rule": rule, "memos": memos, "links": links}
+
+    def save_knowledge(self, user, channel_id, kind, title="", body="", url=""):
+        cid = self._knowledge_check(user, channel_id)
+        kind = str(kind or "").strip()
+        title, body, url = str(title or "").strip(), str(body or "").strip(), str(url or "").strip()
+        now = time.time()
+        if kind == "rule":
+            if len(body) > 4000: raise ValueError("bad_knowledge")
+            with self._db() as c:
+                c.execute("DELETE FROM knowledge_items WHERE channel_id=? AND kind='rule'", (cid,))
+                if body:
+                    c.execute("INSERT INTO knowledge_items(channel_id,kind,title,body,url,created_by,created,updated) VALUES(?,?,?,?,?,?,?,?)",
+                              (cid, "rule", "", body, "", user["id"], now, now))
+            return {"kind": "rule", "rule": body}
+        if kind == "memo":
+            if not title or len(title) > 120 or not body or len(body) > 4000:
+                raise ValueError("bad_knowledge")
+            url = ""
+        elif kind == "link":
+            if not title or len(title) > 120 or len(url) > 2000 or not url.startswith(("http://", "https://")):
+                raise ValueError("bad_knowledge")
+            body = ""
+        else:
+            raise ValueError("bad_knowledge")
+        with self._db() as c:
+            cur = c.execute("INSERT INTO knowledge_items(channel_id,kind,title,body,url,created_by,created,updated) VALUES(?,?,?,?,?,?,?,?)",
+                            (cid, kind, title, body, url, user["id"], now, now))
+            iid = cur.lastrowid
+        return {"id": iid, "kind": kind, "title": title, "body": body, "url": url}
+
+    def delete_knowledge(self, user, item_id):
+        with self._db() as c:
+            row = c.execute("SELECT * FROM knowledge_items WHERE id=?", (item_id,)).fetchone()
+        if not row: raise ValueError("unknown_knowledge")
+        self._knowledge_check(user, row["channel_id"])
+        with self._db() as c:
+            c.execute("DELETE FROM knowledge_items WHERE id=?", (item_id,))
+        return {"deleted": item_id}
+
     # 6 그래프/무료 한도 자동 멈춤
     def usage_series(self, days=7, now=None):
         now = time.time() if now is None else now
@@ -1948,6 +2011,12 @@ def make_handler(room):
                 return self._json(200, room.monitor())
             if u.path == "/api/templates":
                 return self._json(200, {"templates": room.list_templates(user)})
+            m = re.fullmatch(r"/api/channels/(\d+)/knowledge", u.path)
+            if m:
+                try:
+                    return self._json(200, room.list_knowledge(user, int(m.group(1))))
+                except ValueError as e:
+                    return self._json(403 if str(e) == "not_channel_member" else 404, {"error": str(e)})
             if u.path == "/api/usage-series":
                 return self._json(200, {"series": room.usage_series(7),
                                         "free_limit": room.check_free_limit()})
@@ -2048,6 +2117,14 @@ def make_handler(room):
                                       {"error": reason})
                 routes = room.route_mentions(msg)
                 return self._json(201, {"message": msg, "routes": routes})
+            m = re.fullmatch(r"/api/channels/(\d+)/knowledge", u.path)
+            if m:
+                try:
+                    return self._json(201, {"item": room.save_knowledge(
+                        user, int(m.group(1)), data.get("kind"), data.get("title"),
+                        data.get("body"), data.get("url"))})
+                except ValueError as e:
+                    return self._json(403 if str(e) == "not_channel_member" else 400, {"error": str(e)})
             if u.path == "/api/emergency-stop":
                 stop = bool(data.get("stop", True))
                 if not room.set_emergency_stop(user, stop):
@@ -2158,6 +2235,12 @@ def make_handler(room):
                     code = 403 if str(e) == "not_own_message" else \
                         404 if str(e) == "unknown_message" else 400
                     return self._json(code, {"error": str(e)})
+            m = re.fullmatch(r"/api/knowledge/(\d+)", u.path)
+            if m:
+                try:
+                    return self._json(200, room.delete_knowledge(user, int(m.group(1))))
+                except ValueError as e:
+                    return self._json(403 if str(e) == "not_channel_member" else 404, {"error": str(e)})
             m = re.fullmatch(r"/api/templates/(\d+)", u.path)
             if m:
                 try:
