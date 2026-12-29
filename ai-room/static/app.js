@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.23"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.24"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -266,7 +266,7 @@ async function loadParticipants() {
   } else {
     participants = allParticipants;
   }
-  $("participants-empty").hidden =
+  $("participants-empty-manage").hidden = $("participants-empty").hidden =
     participants.some((p) => p.role === "ai");
   const ul = $("participants");
   ul.innerHTML = "";
@@ -606,7 +606,7 @@ async function loadChannels() {
 function resetMessages() {
   lastId = 0; lastDateKey = ""; lastChanged = 0;
   clearReplyEdit(); pendingAttachments = []; renderAttachChips();
-  $("messages").innerHTML = "";
+  $("messages").innerHTML = ""; $("messages-empty").hidden = true;
 }
 
 async function poll() {
@@ -625,6 +625,7 @@ async function poll() {
       appendMessage(m);
     }
     if (messages.length) $("messages").scrollTop = $("messages").scrollHeight;
+    $("messages-empty").hidden = $("messages").children.length > 0 || !currentChannelId;
     if (currentChannelId) {
       await api(`/api/channels/${currentChannelId}/read`, {method: "POST", body: "{}"}).catch(() => {});
       const curCh = channels.find((c) => c.id === currentChannelId);
@@ -1528,3 +1529,5 @@ function showImageLarge(att) {
   close.addEventListener("click", () => { dlg.close(); dlg.remove(); });
   dlg.append(close, img); document.body.appendChild(dlg); dlg.showModal();
 }
+
+$("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());

@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.23"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.24"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -114,3 +114,8 @@ class LoginCardTest(unittest.TestCase):
     def test_login_card(self):
         html=(ROOT/"static/index.html").read_text()
         self.assertIn("autofocus",html); self.assertIn('id="login-error" role="alert" hidden',html); self.assertIn("login-reset",html)
+
+class EmptyStateTest(unittest.TestCase):
+    def test_empty_states(self):
+        html=(ROOT/"static/index.html").read_text()
+        self.assertIn("아직 메시지가 없어요",html); self.assertIn("방이 없어요",html); self.assertIn("아직 AI가 없어요",html)
