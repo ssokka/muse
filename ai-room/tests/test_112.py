@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.29"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.36"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -145,3 +145,13 @@ class RoomMenuTest(unittest.TestCase):
     def test_room_menu_search(self):
         html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
         self.assertIn("room-search",html); self.assertIn("showRoomMenu",js); self.assertIn("방 삭제",js)
+
+class LightThemeTest(unittest.TestCase):
+    def test_light_whole(self):
+        css=(ROOT/"static/style.css").read_text()
+        self.assertIn('#sidebar',css.split('라이트 테마 전체')[1])
+
+class StyleUnifyTest(unittest.TestCase):
+    def test_style_unify(self):
+        css=(ROOT/"static/style.css").read_text()
+        self.assertIn("accent-color:#3390ec",css)

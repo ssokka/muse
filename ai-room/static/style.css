@@ -489,3 +489,36 @@ header{backdrop-filter:blur(8px)}
 .room-menu-item:hover{background:rgba(255,255,255,.08)}
 .room-menu-item.danger{color:#f06a6a}
 .room-item.active{background:#2b5278}
+
+/* 1.1.30 라이트 테마 전체 */
+html[data-theme="light"] body,html[data-theme="light"] header,html[data-theme="light"] #sidebar,html[data-theme="light"] #room-list,html[data-theme="light"] #status-panel,html[data-theme="light"] #send-form,html[data-theme="light"] .modal{background:#fff;color:#111}
+html[data-theme="light"] #room-name,html[data-theme="light"] .room-item-name{color:#111}
+html[data-theme="light"] .room-item.active{background:#3390ec;color:#fff}
+html[data-theme="light"] .room-item.active .room-item-name{color:#fff}
+html[data-theme="light"] input,html[data-theme="light"] textarea,html[data-theme="light"] select{background:#f4f4f5;color:#111}
+
+/* 1.1.31 종류별 스타일 통일 */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:rgba(128,128,128,.45);border-radius:999px}
+select.field{border-radius:999px;padding:8px 32px 8px 14px;appearance:none}
+input[type="checkbox"],input[type="radio"]{accent-color:#3390ec;width:18px;height:18px}
+input[type="range"]{accent-color:#3390ec}
+
+/* 1.1.32 라이트 전체 보완 */
+html[data-theme="light"] #room,html[data-theme="light"] #messages,html[data-theme="light"] #sidebar,html[data-theme="light"] aside,html[data-theme="light"] #status,html[data-theme="light"] #typing,html[data-theme="light"] footer,html[data-theme="light"] #composer,html[data-theme="light"] .panel{background:#fff!important;color:#111!important}
+
+/* 1.1.33 모서리 약간만 */
+.btn,.field,select.field,#send-form{border-radius:8px}
+.bubble{border-radius:10px}
+.modal,.card{border-radius:12px}
+
+/* 1.1.34 라이트 잔여 보완 */
+html[data-theme="light"] #status,html[data-theme="light"] #status *,html[data-theme="light"] #send-input,html[data-theme="light"] #search-input{background:#fff!important;color:#111!important}
+
+/* 1.1.35 모서리 강제 */
+#send-input,#send-btn,#attach-btn,.btn,button,input,textarea,select{border-radius:8px!important}
+dialog,.modal{border-radius:12px!important}
+
+/* 1.1.36 모든 모서리 약간 */
+*{border-radius:8px!important}
+.avatar,.unread-badge{border-radius:999px!important}
