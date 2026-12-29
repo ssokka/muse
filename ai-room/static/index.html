@@ -85,11 +85,11 @@
       <div class="folder-row"><span class="avatar">주</span><span><b>주인</b><br><small style="color:#3390ec">온라인</small></span></div>
       <button id="contacts-add" type="button" class="btn btn-primary contacts-add" aria-label="연락처 추가"><img class="tg-icon" src="/static/tg-add.svg" alt=""></button>
     </div>
-    <dialog id="contact-dialog" class="modal"><div class="folder-head"><button id="contact-close" type="button" class="btn btn-ghost" aria-label="닫기"><img class="tg-icon" src="/static/tg-close.svg" alt="닫기"></button><h2>새 연락처</h2></div>
+    <dialog id="contact-dialog" class="modal"><div class="contact-head"><h2>새 연락처</h2><button id="contact-close" type="button" class="btn btn-ghost" aria-label="닫기"><img class="tg-icon" src="/static/tg-close.svg" alt="닫기"></button></div>
       <label>이름 <input id="contact-name" class="field"></label>
       <label>성 (선택 사항) <input class="field"></label>
-      <label>전화번호 <span style="display:flex;gap:6px"><select class="field select-field"><option>+82</option></select><input id="contact-phone" class="field"></span></label>
-      <div style="display:flex;justify-content:flex-end;gap:8px"><button id="contact-cancel" type="button" class="btn btn-ghost">취소</button><button id="contact-save" type="button" class="btn btn-primary" disabled>연락처 추가</button></div>
+      <label>전화번호 <span class="contact-phone-row"><select id="contact-country" class="field select-field" aria-label="국가 번호"><option>+82</option></select><input id="contact-phone" class="field"></span></label>
+      <div class="contact-actions"><button id="contact-cancel" type="button" class="btn btn-ghost">취소</button><button id="contact-save" type="button" class="btn btn-primary" disabled>연락처 추가</button></div>
     </dialog><div id="folder-tabs" hidden></div><ul id="room-list"></ul>
     <div id="folder-panel" hidden>
       <div class="folder-head"><button id="folder-back" type="button" class="btn btn-ghost" aria-label="뒤로"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="뒤로"></button><h2>채팅 폴더</h2></div>
@@ -465,7 +465,7 @@
   <!-- 버튼: 재질문 창 '취소', 아무것도 하지 않고 닫는다 -->
   <button id="reask-cancel" type="button" class="btn btn-secondary modal-cancel">취소</button>
 </dialog>
-<p id="pwa-hint" hidden>홈 화면에 추가하면 앱처럼 쓸 수 있어요.</p>
+<p id="pwa-hint" hidden><span>홈 화면에 추가하면 앱처럼 쓸 수 있어요.</span><button id="pwa-hint-close" type="button" class="btn btn-ghost" aria-label="안내 닫기"><img class="tg-icon" src="/static/tg-close.svg" alt="닫기"></button></p>
 <dialog id="participant-dialog" class="modal" aria-label="참여자">
   <button id="participant-close" type="button" class="btn btn-secondary" aria-label="닫기"><img class="tg-icon" src="/static/tg-close.svg" alt="닫기"></button>
   <div id="participant-detail"></div>

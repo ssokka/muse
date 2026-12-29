@@ -964,3 +964,70 @@ html[data-theme="dark"] .emoji-cat[aria-selected="true"],html[data-theme="dark"]
 @media(max-width:768px){#emoji-panel{width:calc(100vw - 16px)!important}.emoji-cell{height:42px;font-size:24px}.sticker-cell,.gif-cell{height:72px}}
 #emoji-grid[hidden],#sticker-grid[hidden],#gif-grid[hidden]{display:none!important}
 #send-input{flex:1 1 0!important;min-width:0!important}
+
+/* 1.1.67 PWA 안내·메시지 메뉴·스크롤 여백·탭·입력 버튼·공식 테마·발신자 정렬·헤더 아이콘
+   색상 출처: Ajaxy/telegram-tt src/styles/themes.json GPL v3
+   라이트 배경 #FFFFFF 채팅 #F4F4F5 내 말풍선 #E1FFC7 primary #3390EC 글자 #000000 보조 #707579 테두리 #DADCE0
+   다크 배경 #212121 채팅 #0F0F0F 내 말풍선 #766AC8 primary #8774E1 글자 #FFFFFF 보조 #AAAAAA 테두리 #303030
+   아이콘 출처: static/ICONS.md (Ajaxy/telegram-tt font-icons, GPL v3) */
+#pwa-hint{display:flex;align-items:center;gap:8px;border-radius:8px!important}
+#pwa-hint[hidden]{display:none!important}
+#pwa-hint-close{width:36px;height:36px;flex:0 0 36px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;border-radius:8px!important}
+#pwa-hint-close .tg-icon{width:20px;height:20px}
+#messages{padding-top:24px!important;scroll-padding-top:24px}
+.msg-row{position:relative}
+.msg-row>div{position:relative}
+.msg-actions{position:absolute;top:100%;left:0;z-index:35;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-4px);transition:opacity .15s,transform .15s,visibility .15s;padding:4px;border-radius:8px!important;box-shadow:0 8px 28px rgba(0,0,0,.35);flex-wrap:wrap;max-width:min(520px,86vw)}
+.msg-row.mine .msg-actions{left:auto;right:0;justify-content:flex-end}
+.msg-row:hover .msg-actions,.msg-row.show-actions .msg-actions,.msg-row:focus-within .msg-actions{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+html[data-theme="light"] .msg-actions{background:#FFFFFF!important;color:#000000!important;border:1px solid #DADCE0}
+html[data-theme="dark"] .msg-actions{background:#212121!important;color:#FFFFFF!important;border:1px solid #303030}
+.room-tab{height:40px;min-height:40px;max-height:40px;padding:0 14px!important;font-size:14px;line-height:1;box-sizing:border-box;border-radius:8px!important}
+.room-tab .tg-icon{width:18px;height:18px;flex:0 0 18px}
+#mic-btn[hidden],#send-btn[hidden]{display:none!important}
+html[data-theme="dark"] body,html[data-theme="dark"] #room,html[data-theme="dark"] header,html[data-theme="dark"] #side,html[data-theme="dark"] aside,html[data-theme="dark"] #send-form,html[data-theme="dark"] #knowledge-panel,html[data-theme="dark"] #todo-panel{background:#212121!important;color:#FFFFFF!important}
+html[data-theme="dark"] #messages{background:#0F0F0F!important;color:#FFFFFF!important}
+html[data-theme="dark"] .bubble,html[data-theme="dark"] .msg-row:not(.mine) .bubble{background:#212121!important;color:#FFFFFF!important;border-color:#303030!important}
+html[data-theme="dark"] .msg-row.mine .bubble{background:#766AC8!important;color:#FFFFFF!important;border-color:#766AC8!important}
+html[data-theme="light"] body,html[data-theme="light"] #room,html[data-theme="light"] header,html[data-theme="light"] #side,html[data-theme="light"] aside,html[data-theme="light"] #send-form{background:#FFFFFF!important;color:#000000!important}
+html[data-theme="light"] #messages,html[data-theme="light"] #knowledge-panel,html[data-theme="light"] #todo-panel{background:#F4F4F5!important;color:#000000!important}
+html[data-theme="light"] .bubble,html[data-theme="light"] .msg-row:not(.mine) .bubble{background:#FFFFFF!important;color:#000000!important;border-color:#DADCE0!important}
+html[data-theme="light"] .msg-row.mine .bubble{background:#E1FFC7!important;color:#000000!important;border-color:#E1FFC7!important}
+.msg-row{width:fit-content;max-width:min(72%,760px)}
+.msg-row.mine{margin-left:auto;text-align:left}
+.msg-row:not(.mine):not(.system){margin-right:auto}
+.msg-meta{justify-content:flex-start;text-align:left}
+.msg-row.mine .msg-meta{justify-content:flex-end;text-align:right}
+.bubble{width:fit-content;max-width:min(520px,100%);box-sizing:border-box;overflow-wrap:anywhere}
+.msg-row.mine .bubble{margin-left:auto}
+.reply-quote{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;border-radius:8px!important}
+#header-main{display:flex;align-items:center;gap:4px}
+#header-main .btn-ghost,#back-btn,#search-toggle-btn,#theme-btn,#participants-btn,#menu-btn{width:40px;height:40px;min-width:40px;flex:0 0 40px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;border-radius:8px!important;box-sizing:border-box}
+#header-main .tg-icon{width:24px;height:24px;display:block;margin:0}
+@media(max-width:768px){
+ .msg-row{max-width:88%}
+ #header-main .btn-ghost,#back-btn,#search-toggle-btn,#theme-btn,#menu-btn{width:36px;height:36px;min-width:36px;flex:0 0 36px}
+ #header-main .tg-icon{width:22px;height:22px}
+ .room-tab{height:38px;min-height:38px;max-height:38px;padding:0 10px!important}
+}
+
+/* 1.1.67 새 연락처: 제목 한 줄·닫기 X 작은 정사각형·입력 높이·+82 비율·취소/추가 동일·모달 넘침 없음 */
+#contact-dialog{width:min(420px,calc(100vw - 32px));max-width:calc(100vw - 32px);box-sizing:border-box;overflow-x:hidden;border-radius:8px!important}
+#contact-dialog *,#contact-dialog *::before,#contact-dialog *::after{box-sizing:border-box}
+.contact-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;min-width:0}
+.contact-head h2{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:20px;line-height:1.2}
+#contact-close{width:32px;height:32px;min-width:32px;max-width:32px;min-height:32px;max-height:32px;flex:0 0 32px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;border-radius:8px!important}
+#contact-close .tg-icon{width:18px;height:18px;display:block}
+#contact-dialog label{display:block;min-width:0;margin-top:12px}
+#contact-dialog .field{width:100%;min-width:0;height:44px;min-height:44px;padding:0 12px;border-radius:8px!important}
+.contact-phone-row{display:flex;gap:8px;width:100%;min-width:0}
+#contact-country{flex:0 0 88px;width:88px;max-width:88px}
+#contact-phone{flex:1 1 auto;min-width:0}
+.contact-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:nowrap}
+#contact-cancel,#contact-save{height:44px;min-height:44px;min-width:112px;padding:0 16px!important;display:inline-flex;align-items:center;justify-content:center;border-radius:8px!important;font-size:15px;font-weight:700;box-sizing:border-box}
+@media(max-width:768px){#contact-dialog{width:calc(100vw - 24px);max-width:calc(100vw - 24px)}#contact-country{flex-basis:80px;width:80px;max-width:80px}#contact-cancel,#contact-save{flex:1 1 0;min-width:0}}
+
+#contact-cancel,#contact-save{flex:0 0 112px;width:112px}
+@media(max-width:768px){#contact-cancel,#contact-save{flex:1 1 0;width:auto}}
+
+#contact-dialog{height:fit-content;max-height:calc(100dvh - 32px);margin:auto}

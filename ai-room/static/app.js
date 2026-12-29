@@ -6,12 +6,17 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.66"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.67"; // 지금 화면 버전(새 버전 감지 기준)
 
-if (!localStorage.getItem("ai-room-visited")) {
+// 1.1.67 PWA 안내: 닫으면 저장해 다시 띄우지 않고, 그냥 두면 자동으로 사라진다.
+if (!localStorage.getItem("ai-room-pwa-hint-dismissed")) {
   $("pwa-hint").hidden = false;
-  localStorage.setItem("ai-room-visited", "1");
+  setTimeout(() => { $("pwa-hint").hidden = true; }, 8000);
 }
+$("pwa-hint-close").addEventListener("click", () => {
+  localStorage.setItem("ai-room-pwa-hint-dismissed", "1");
+  $("pwa-hint").hidden = true;
+});
 let deferredInstallPrompt = null;
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").then((reg) => {
@@ -516,10 +521,18 @@ function renderMessage(m) {
   }
   row.appendChild(wrap);
   let pressTimer = null;
-  row.addEventListener("touchstart", () => {
-    pressTimer = setTimeout(() => row.classList.add("show-actions"), 500);
-  }, {passive: true});
+  const showActions = () => {
+    document.querySelectorAll(".msg-row.show-actions").forEach((r) => { if (r !== row) r.classList.remove("show-actions"); });
+    row.classList.add("show-actions");
+  };
+  row.addEventListener("contextmenu", (e) => { e.preventDefault(); showActions(); });
+  row.addEventListener("touchstart", () => { pressTimer = setTimeout(showActions, 500); }, {passive: true});
   row.addEventListener("touchend", () => clearTimeout(pressTimer));
+  row.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    pressTimer = setTimeout(showActions, 500);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) row.addEventListener(ev, () => clearTimeout(pressTimer));
   return row;
 }
 
@@ -570,7 +583,7 @@ function startEdit(m) {
   $("send-input").focus();
 }
 $("reply-cancel-btn").addEventListener("click", () => {
-  clearReplyEdit(); $("send-input").value = "";
+  clearReplyEdit(); $("send-input").value = ""; updateComposerButtons();
 });
 
 function renderPinBar() {
@@ -720,9 +733,16 @@ function restoreDraft() {
   const v = currentChannelId ? localStorage.getItem(draftKey()) : null;
   $("send-input").value = v || "";
   $("draft-saved").hidden = !v;
+  updateComposerButtons();
 }
 let draftTimer = null;
+function updateComposerButtons() {
+  const hasText = !!$("send-input").value.trim() || pendingAttachments.length > 0;
+  $("mic-btn").hidden = hasText;
+  $("send-btn").hidden = !hasText;
+}
 function autoGrowSend() {
+  updateComposerButtons();
   const el = $("send-input");
   el.style.height = "auto";
   el.style.height = Math.min(el.scrollHeight, 120) + "px";
@@ -868,7 +888,13 @@ function pickMention(p) {
   closeMention();
   input.focus(); input.setSelectionRange(pos, pos);
 }
+function updateComposerButtons() {
+  const hasText = !!$("send-input").value.trim() || pendingAttachments.length > 0;
+  $("mic-btn").hidden = hasText;
+  $("send-btn").hidden = !hasText;
+}
 function autoGrowSend() {
+  updateComposerButtons();
   const el = $("send-input");
   el.style.height = "auto";
   el.style.height = Math.min(el.scrollHeight, 120) + "px";
@@ -926,7 +952,7 @@ $("send-form").addEventListener("submit", async (e) => {
       pendingAttachments = []; renderAttachChips();
     }
     clearReplyEdit();
-    $("send-input").value = "";
+    $("send-input").value = ""; updateComposerButtons();
     if (currentChannelId) localStorage.removeItem(draftKey());
     $("draft-saved").hidden = true;
     closeMention();
@@ -2142,3 +2168,13 @@ function fitSendPlaceholder() {
 }
 window.addEventListener("resize", fitSendPlaceholder);
 fitSendPlaceholder();
+
+// 1.1.67 메시지 메뉴: 밖 클릭·Esc로 닫기(평소 숨김, hover·우클릭·길게 누르기로 표시)
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".msg-row")) document.querySelectorAll(".msg-row.show-actions").forEach((r) => r.classList.remove("show-actions"));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelectorAll(".msg-row.show-actions").forEach((r) => r.classList.remove("show-actions"));
+});
+document.body.appendChild($("contact-dialog")); // 모바일에서 왼쪽 열이 숨겨져도 모달 표시
+updateComposerButtons();
