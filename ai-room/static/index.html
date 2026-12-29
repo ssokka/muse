@@ -109,6 +109,41 @@
       <div class="folder-row"><span>제외된 대화</span><small>0</small><span class="folder-plus"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="이동"></span></div>
       <p class="folder-desc">포함할 대화를 골라요</p>
     </div>
+
+    <!-- 1.1.63 연필 메뉴: 새 그룹·새 채널·새 메시지·새 연락처 순서 (텔레그램 위치) -->
+    <div id="compose-menu" hidden role="menu" aria-label="새 대화 메뉴">
+      <button type="button" class="btn btn-ghost compose-item" data-compose="group" role="menuitem"><img class="tg-icon" src="/static/tg-users.svg" alt="">새 그룹</button>
+      <button type="button" class="btn btn-ghost compose-item" data-compose="channel" role="menuitem"><img class="tg-icon" src="/static/tg-channel.svg" alt="">새 채널</button>
+      <button type="button" class="btn btn-ghost compose-item" data-compose="message" role="menuitem"><img class="tg-icon" src="/static/tg-edit.svg" alt="">새 메시지</button>
+      <button type="button" class="btn btn-ghost compose-item" data-compose="contact" role="menuitem"><img class="tg-icon" src="/static/tg-user.svg" alt="">새 연락처</button>
+    </div>
+    <button id="compose-btn" type="button" class="btn btn-primary" aria-label="새 대화" title="새 대화"><img class="tg-icon" src="/static/tg-edit.svg" alt=""></button>
+    <button id="new-contact-btn" type="button" class="btn btn-ghost"><img class="tg-icon" src="/static/tg-user.svg" alt="">새 연락처</button>
+    <div id="new-group-panel" class="compose-panel" hidden>
+      <div class="folder-head compose-head"><button id="new-group-back" type="button" class="btn btn-ghost" aria-label="뒤로"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="뒤로"></button><h2>참가자 추가</h2></div>
+      <input id="new-group-search" class="field compose-search" placeholder="검색" aria-label="참가자 검색">
+      <ul id="new-group-list" class="compose-list"></ul>
+      <div id="new-group-name-row" hidden>
+        <label>그룹 이름 <input id="new-group-name" class="field" placeholder="그룹 이름"></label>
+        <div class="compose-actions"><button id="new-group-prev" type="button" class="btn btn-ghost">이전</button><button id="new-group-confirm" type="button" class="btn btn-primary">확인</button></div>
+      </div>
+      <button id="new-group-next" type="button" class="btn btn-primary compose-next" aria-label="다음" title="다음" disabled><img class="tg-icon compose-arrow" src="/static/tg-arrow-left.svg" alt=""></button>
+    </div>
+    <div id="new-channel-panel" class="compose-panel" hidden>
+      <div class="folder-head compose-head"><button id="new-channel-back" type="button" class="btn btn-ghost" aria-label="뒤로"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="뒤로"></button><h2>새 채널</h2></div>
+      <label>채널 이름 <input id="new-channel-name" class="field" placeholder="채널 이름"></label>
+      <label>설명 <input id="new-channel-desc" class="field" placeholder="설명 (선택 사항)"></label>
+      <div class="compose-actions"><button id="new-channel-prev" type="button" class="btn btn-ghost">이전</button><button id="new-channel-confirm" type="button" class="btn btn-primary" disabled>확인</button></div>
+    </div>
+    <div id="new-message-panel" class="compose-panel" hidden>
+      <div class="folder-head compose-head"><button id="new-message-back" type="button" class="btn btn-ghost" aria-label="뒤로"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="뒤로"></button><h2>새 메시지</h2></div>
+      <input id="new-message-search" class="field compose-search" placeholder="검색" aria-label="연락처 검색">
+      <ul id="new-message-list" class="compose-list"></ul>
+      <div id="new-message-row-menu" hidden role="menu" aria-label="행 메뉴">
+        <button type="button" class="btn btn-ghost" id="row-menu-send" role="menuitem">메시지 보내기</button>
+        <button type="button" class="btn btn-ghost" id="row-menu-profile" role="menuitem">프로필 보기</button>
+      </div>
+    </div>
     <div id="room-menu" hidden></div>
     <div class="panel-head participants-head" hidden>
       <h2>이 방 참여자</h2>

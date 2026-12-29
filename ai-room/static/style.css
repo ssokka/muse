@@ -871,3 +871,60 @@ html[data-theme="dark"] .knowledge-delete{background:#212121!important;color:#ff
 .knowledge-delete .tg-icon{width:16px;height:16px}
 .knowledge-empty{margin:0;opacity:.75}
 body.mobile-list-open #knowledge-panel,body.mobile-list-open #todo-panel{display:none!important}
+
+/* 1.1.63 연필 메뉴·참가자 추가·새 채널·새 메시지·새 연락처 (텔레그램 위치)
+   색상 출처: Ajaxy/telegram-tt src/styles/themes.json GPL v3
+   라이트 primary #3390EC, 다크 primary #8774E1, 배경 라이트 #FFFFFF/다크 #212121
+   아이콘 출처: static/ICONS.md (Ajaxy/telegram-tt font-icons, GPL v3)
+   테두리 있는 것은 거의 사각형 8px, 원형은 아바타·체크·파란 화살표 버튼만 */
+#side{position:relative}
+#compose-btn{position:absolute;right:16px;bottom:16px;width:56px;height:56px;border-radius:50%!important;background:#3390ec!important;color:#fff!important;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.35);z-index:30}
+html[data-theme="dark"] #compose-btn{background:#8774e1!important}
+#compose-btn .tg-icon{width:26px;height:26px;filter:invert(1)}
+#compose-menu{position:absolute;right:16px;bottom:84px;z-index:31;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:8px!important;box-shadow:0 8px 28px rgba(0,0,0,.35);min-width:200px}
+#compose-menu[hidden]{display:none!important}
+html[data-theme="light"] #compose-menu{background:#fff!important;color:#000!important}
+html[data-theme="dark"] #compose-menu{background:#212121!important;color:#fff!important}
+.compose-item{display:flex;align-items:center;gap:12px;justify-content:flex-start;text-align:left;border-radius:8px!important;padding:10px 12px;color:inherit!important;background:transparent!important}
+.compose-item .tg-icon{width:22px;height:22px}
+#new-contact-btn{display:flex;align-items:center;gap:12px;width:100%;justify-content:flex-start;border-radius:8px!important;padding:12px;margin-top:8px;color:inherit!important}
+#new-contact-btn .tg-icon{width:22px;height:22px}
+.compose-panel{position:relative;display:flex;flex-direction:column;gap:10px;padding:4px 2px 84px}
+.compose-panel[hidden]{display:none!important}
+.compose-head{display:flex;align-items:center;gap:8px}
+.compose-head h2{flex:1;margin:0;font-size:17px;text-align:left}
+.compose-search,.compose-panel .field{border-radius:8px!important;width:100%;box-sizing:border-box;padding:10px 12px}
+html[data-theme="dark"] .compose-panel .field{background:#2c2c2e!important;color:#fff!important}
+html[data-theme="light"] .compose-panel .field{background:#f4f4f5!important;color:#000!important}
+.compose-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.compose-row{display:flex;align-items:center;gap:12px;padding:8px 6px;border-radius:8px!important;cursor:pointer}
+html[data-theme="light"] .compose-row{color:#000!important}
+html[data-theme="dark"] .compose-row{color:#fff!important}
+.compose-row-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.compose-row-text b,.compose-row-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.compose-row-text small{opacity:.65}
+.compose-check{width:24px;height:24px;border-radius:50%;border:2px solid #a8a8a8;display:flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box}
+.compose-check .tg-icon{width:14px;height:14px;visibility:hidden;filter:invert(1)}
+.compose-check.on{background:#3390ec;border-color:#3390ec}
+html[data-theme="dark"] .compose-check.on{background:#8774e1;border-color:#8774e1}
+.compose-check.on .tg-icon{visibility:visible}
+.compose-next{position:absolute;right:8px;bottom:8px;width:56px;height:56px;border-radius:50%!important;background:#3390ec!important;color:#fff!important;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+html[data-theme="dark"] .compose-next{background:#8774e1!important}
+.compose-next:disabled{opacity:.45}
+.compose-next .tg-icon{width:26px;height:26px;filter:invert(1)}
+.compose-arrow{transform:scaleX(-1)}
+.compose-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.compose-actions .btn{border-radius:8px!important}
+#new-message-panel{position:relative}
+#new-message-row-menu{position:absolute;left:12px;right:12px;z-index:32;display:flex;flex-direction:column;padding:6px;border-radius:8px!important;box-shadow:0 8px 28px rgba(0,0,0,.35)}
+#new-message-row-menu[hidden]{display:none!important}
+html[data-theme="light"] #new-message-row-menu{background:#fff!important;color:#000!important}
+html[data-theme="dark"] #new-message-row-menu{background:#212121!important;color:#fff!important}
+#new-message-row-menu .btn{border-radius:8px!important;text-align:left;justify-content:flex-start;color:inherit!important;background:transparent!important}
+.compose-row-menu-btn{border-radius:8px!important;flex:none}
+body.compose-open #side{display:block!important}
+@media(max-width:768px){body.compose-open #side{width:100%;height:100dvh;max-height:none;overflow:auto}}
+.compose-check{border-radius:50%!important}
+html[data-theme="light"] .compose-head h2{color:#000!important}
+html[data-theme="dark"] .compose-head h2{color:#fff!important}
+.compose-next .tg-icon,#compose-btn .tg-icon{filter:invert(1)!important}

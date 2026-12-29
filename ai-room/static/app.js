@@ -6,7 +6,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.62"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.63"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1771,3 +1771,144 @@ setInterval(() => {
   if (currentTab === "knowledge" && currentChannelId && knowledgeLoadedChannel !== currentChannelId)
     loadKnowledge(true);
 }, 1000);
+
+// 1.1.63 연필 메뉴·새 그룹(참가자 추가)·새 채널·새 메시지·새 연락처
+// 아이콘 출처: static/ICONS.md (Ajaxy/telegram-tt font-icons, GPL v3)
+const composeSelected = new Set();
+let rowMenuTarget = null;
+function composeStatus(p) {
+  if (!p.active) return "비활성";
+  return p.role === "ai" ? "AI · 온라인" : "온라인";
+}
+function composeRow(p, checkable) {
+  const li = document.createElement("li");
+  li.className = "compose-row"; li.dataset.participantId = p.id;
+  const text = document.createElement("span"); text.className = "compose-row-text";
+  const nm = document.createElement("b"); nm.textContent = p.name;
+  const st = document.createElement("small"); st.textContent = composeStatus(p);
+  text.append(nm, st);
+  li.append(avatarEl(p, "sm"), text);
+  if (checkable) {
+    const chk = document.createElement("span");
+    chk.className = "compose-check" + (composeSelected.has(p.id) ? " on" : "");
+    chk.innerHTML = '<img class="tg-icon" src="/static/tg-check.svg" alt="">';
+    chk.setAttribute("aria-hidden", "true");
+    li.appendChild(chk);
+    li.setAttribute("role", "checkbox");
+    li.setAttribute("aria-checked", composeSelected.has(p.id) ? "true" : "false");
+  }
+  return li;
+}
+function renderComposeLists() {
+  const people = (allParticipants || []).filter((p) => !me || p.id !== me.id);
+  const gq = ($("new-group-search").value || "").toLowerCase();
+  const gl = $("new-group-list"); gl.innerHTML = "";
+  for (const p of people.filter((p) => p.name.toLowerCase().includes(gq))) {
+    const li = composeRow(p, true);
+    li.addEventListener("click", () => {
+      composeSelected.has(p.id) ? composeSelected.delete(p.id) : composeSelected.add(p.id);
+      $("new-group-next").disabled = composeSelected.size === 0;
+      renderComposeLists();
+    });
+    gl.appendChild(li);
+  }
+  const mq = ($("new-message-search").value || "").toLowerCase();
+  const ml = $("new-message-list"); ml.innerHTML = "";
+  for (const p of people.filter((p) => p.name.toLowerCase().includes(mq))) {
+    const li = composeRow(p, false);
+    const menu = document.createElement("button");
+    menu.type = "button"; menu.className = "btn btn-ghost compose-row-menu-btn";
+    menu.setAttribute("aria-label", p.name + " 행 메뉴");
+    menu.innerHTML = '<img class="tg-icon" src="/static/tg-more.svg" alt="">';
+    menu.addEventListener("click", (e) => {
+      e.stopPropagation(); rowMenuTarget = p;
+      const m = $("new-message-row-menu"); m.hidden = false;
+      m.style.top = (li.offsetTop + li.offsetHeight) + "px";
+    });
+    li.appendChild(menu);
+    li.addEventListener("click", () => startMessageTo(p));
+    ml.appendChild(li);
+  }
+}
+function startMessageTo(p) {
+  closeComposePanels();
+  document.body.classList.remove("mobile-list-open");
+  const input = $("send-input");
+  input.value = "@" + (p.mention_name || p.name) + " " + input.value;
+  input.focus();
+}
+const COMPOSE_HIDE = ["room-list", "saved-row", "contacts-row", "room-search", "folder-tabs", "new-contact-btn", "compose-btn"];
+function showComposePanel(id) {
+  for (const s of COMPOSE_HIDE) { const el = $(s); if (el) el.hidden = true; }
+  document.querySelector(".room-list-head").hidden = true;
+  for (const pid of ["new-group-panel", "new-channel-panel", "new-message-panel"])
+    $(pid).hidden = pid !== id;
+  $("compose-menu").hidden = true;
+  document.body.classList.add("compose-open");
+  renderComposeLists();
+}
+function closeComposePanels() {
+  for (const pid of ["new-group-panel", "new-channel-panel", "new-message-panel"])
+    $(pid).hidden = true;
+  for (const s of COMPOSE_HIDE) { const el = $(s); if (el) el.hidden = false; }
+  document.querySelector(".room-list-head").hidden = false;
+  $("compose-menu").hidden = true;
+  document.body.classList.remove("compose-open");
+}
+$("compose-btn")?.addEventListener("click", (e) => {
+  e.stopPropagation(); $("compose-menu").hidden = !$("compose-menu").hidden;
+});
+document.addEventListener("click", (e) => {
+  const m = $("compose-menu");
+  if (m && !m.hidden && !m.contains(e.target) && e.target.id !== "compose-btn") m.hidden = true;
+});
+for (const b of document.querySelectorAll(".compose-item")) {
+  b.addEventListener("click", () => {
+    const kind = b.dataset.compose;
+    if (kind === "group") { composeSelected.clear(); $("new-group-next").disabled = true;
+      $("new-group-name-row").hidden = true; showComposePanel("new-group-panel"); }
+    else if (kind === "channel") showComposePanel("new-channel-panel");
+    else if (kind === "message") showComposePanel("new-message-panel");
+    else { $("compose-menu").hidden = true; $("contact-dialog").showModal(); }
+  });
+}
+$("new-contact-btn")?.addEventListener("click", () => $("contact-dialog").showModal());
+$("new-group-back")?.addEventListener("click", closeComposePanels);
+$("new-channel-back")?.addEventListener("click", closeComposePanels);
+$("new-message-back")?.addEventListener("click", closeComposePanels);
+$("new-channel-prev")?.addEventListener("click", closeComposePanels);
+$("new-group-search")?.addEventListener("input", renderComposeLists);
+$("new-message-search")?.addEventListener("input", renderComposeLists);
+$("new-group-next")?.addEventListener("click", () => {
+  if (!composeSelected.size) return;
+  $("new-group-name-row").hidden = false; $("new-group-name").focus();
+});
+$("new-group-prev")?.addEventListener("click", () => { $("new-group-name-row").hidden = true; });
+async function createRoomAndOpen(name, inviteIds) {
+  const data = await api("/api/channels", {method: "POST", body: JSON.stringify({name})});
+  for (const pid of inviteIds || []) {
+    try { await api(`/api/channels/${data.channel.id}/participants`,
+      {method: "POST", body: JSON.stringify({participant_id: pid})}); } catch (e) {}
+  }
+  currentChannelId = data.channel.id;
+  closeComposePanels(); resetMessages();
+  await loadChannels(); await loadParticipants(); await poll();
+}
+$("new-group-confirm")?.addEventListener("click", async () => {
+  const name = $("new-group-name").value.trim(); if (!name) return;
+  try { await createRoomAndOpen(name, [...composeSelected]); }
+  catch (err) { await floatingAlert("그룹을 만들지 못했어요", err.message); }
+});
+$("new-channel-name")?.addEventListener("input", () => {
+  $("new-channel-confirm").disabled = !$("new-channel-name").value.trim();
+});
+$("new-channel-confirm")?.addEventListener("click", async () => {
+  const name = $("new-channel-name").value.trim(); if (!name) return;
+  try { await createRoomAndOpen(name, []); }
+  catch (err) { await floatingAlert("채널을 만들지 못했어요", err.message); }
+});
+$("row-menu-send")?.addEventListener("click", () => { if (rowMenuTarget) startMessageTo(rowMenuTarget); });
+$("row-menu-profile")?.addEventListener("click", () => {
+  $("new-message-row-menu").hidden = true;
+  if (rowMenuTarget) showParticipantFloating(rowMenuTarget);
+});
