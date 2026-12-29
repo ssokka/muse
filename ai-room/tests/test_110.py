@@ -161,8 +161,8 @@ class Stage5Test(unittest.TestCase):
         self.assertIn("offline-queue-state", html)
 
     def test_version_110(self):
-        self.assertIn('VERSION = "1.1.21"', (ROOT / "app.py").read_text())
-        self.assertIn('APP_VERSION = "1.1.21"', (ROOT / "static/app.js").read_text())
+        self.assertIn('VERSION = "1.1.22"', (ROOT / "app.py").read_text())
+        self.assertIn('APP_VERSION = "1.1.22"', (ROOT / "static/app.js").read_text())
 
 if __name__ == "__main__":
     unittest.main()

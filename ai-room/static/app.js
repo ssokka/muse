@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.21"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.22"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -353,13 +353,35 @@ function renderMessage(m) {
   p.textContent = m.deleted ? "삭제된 메시지입니다." : m.body;
   if (m.deleted) p.className = "deleted-body";
   bubble.appendChild(p);
-  for (const att of (m.attachments || [])) { // 0.9.0 첨부 내려받기
-    const a = document.createElement("a");
-    a.className = "attachment-link";
-    a.href = att.download_url;
-    a.setAttribute("download", att.filename);
-    a.textContent = `📎 ${att.filename} (${Math.max(1, Math.round(att.size / 1024))}KB)`;
-    bubble.appendChild(a);
+  for (const att of (m.attachments || [])) {
+    const card = document.createElement("div"); card.className = "attachment-card";
+    const head = document.createElement("div"); head.className = "attachment-head";
+    const label = document.createElement("span"); label.className = "attachment-name";
+    label.textContent = `📎 ${att.filename} (${Math.max(1, Math.round(att.size / 1024))}KB)`;
+    head.appendChild(label); card.appendChild(head);
+    if ((att.mime || "").startsWith("image/")) {
+      const img = document.createElement("img"); img.className = "attachment-thumb";
+      img.src = att.download_url; img.alt = att.filename;
+      img.addEventListener("click", () => showImageLarge(att));
+      card.appendChild(img);
+    } else {
+      const view = document.createElement("button");
+      view.type = "button"; view.className = "btn btn-ghost"; view.textContent = "내용 보기";
+      const pre = document.createElement("pre"); pre.className = "attachment-preview"; pre.hidden = true;
+      view.addEventListener("click", async () => {
+        if (pre.hidden && !pre.textContent) {
+          try { const r = await api(`/api/attachments/${att.id}/text`); pre.textContent = r.text || ""; }
+          catch (err) { pre.textContent = "미리보기를 불러오지 못했어요"; }
+        }
+        pre.hidden = !pre.hidden;
+        view.textContent = pre.hidden ? "내용 보기" : "접기";
+      });
+      head.appendChild(view); card.appendChild(pre);
+    }
+    const dl = document.createElement("a"); dl.className = "attachment-link attachment-download";
+    dl.href = att.download_url; dl.setAttribute("download", att.filename); dl.textContent = "다운로드";
+    card.appendChild(dl);
+    bubble.appendChild(card);
   }
   wrap.appendChild(bubble);
   if (!m.deleted && (m.reactions || []).length) {
@@ -1495,4 +1517,14 @@ function renderSummaryCard(text) {
   }
   $("messages").appendChild(card);
   card.scrollIntoView({block: "end"});
+}
+
+function showImageLarge(att) {
+  const dlg = document.createElement("dialog"); dlg.className = "modal image-large";
+  const close = document.createElement("button");
+  close.type = "button"; close.className = "btn btn-ghost image-large-close"; close.textContent = "×";
+  close.setAttribute("aria-label", "닫기");
+  const img = document.createElement("img"); img.src = att.download_url; img.alt = att.filename;
+  close.addEventListener("click", () => { dlg.close(); dlg.remove(); });
+  dlg.append(close, img); document.body.appendChild(dlg); dlg.showModal();
 }

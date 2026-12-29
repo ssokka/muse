@@ -440,3 +440,13 @@ header{display:flex;flex-direction:column;gap:4px}
 .summary-body{white-space:pre-wrap;margin-top:8px}
 .summary-body.collapsed{max-height:15em;overflow:hidden}
 .summary-toggle{display:block}
+
+/* 1.1.22 첨부 카드 */
+.attachment-card{display:flex;flex-direction:column;gap:6px;border:1px solid var(--ui-border,#2c2f3d);border-radius:12px;padding:8px;margin-top:6px}
+.attachment-head{display:flex;align-items:center;gap:8px}
+.attachment-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attachment-thumb{max-width:220px;border-radius:8px;cursor:pointer}
+.attachment-preview{max-height:200px;overflow:auto;white-space:pre-wrap}
+.attachment-download{align-self:flex-end}
+.image-large img{max-width:90vw;max-height:85dvh}
+.image-large-close{float:right}

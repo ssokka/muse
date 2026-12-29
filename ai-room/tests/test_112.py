@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.21"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.22"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -104,3 +104,8 @@ class SummaryCardTest(unittest.TestCase):
     def test_summary_card(self):
         js=(ROOT/"static/app.js").read_text()
         self.assertIn("renderSummaryCard",js); self.assertIn("summary-badge",js)
+
+class AttachmentCardTest(unittest.TestCase):
+    def test_attachment_card(self):
+        js=(ROOT/"static/app.js").read_text()
+        self.assertIn("attachment-card",js); self.assertIn("showImageLarge",js); self.assertIn("내용 보기",js)
