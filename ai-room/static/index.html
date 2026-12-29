@@ -236,14 +236,20 @@
     <textarea id="send-input" rows="1" placeholder="@멘션으로 AI를 불러 보세요" autocomplete="off"
            aria-label="메시지 입력" class="field"></textarea>
     <!-- 버튼: 하단 입력창 오른쪽 '보내기', 입력 내용이 있을 때 눌러 전송 -->
-    <button id="emoji-btn" type="button" class="btn btn-ghost" aria-label="이모지"><img class="tg-icon" src="/static/tg-smile.svg" alt="이모지"></button><button id="mic-btn" type="button" class="btn btn-ghost" aria-label="음성"><img class="tg-icon" src="/static/tg-microphone.svg" alt="음성"></button><button id="send-btn" type="submit" class="btn btn-primary" aria-label="보내기"><img class="tg-icon" src="/static/tg-send.svg" alt="보내기"></button>
+    <button id="emoji-btn" type="button" class="btn btn-ghost" aria-label="이모지" aria-expanded="false" aria-controls="emoji-panel" title="이모지"><img class="tg-icon" src="/static/tg-smile.svg" alt="이모지"></button><button id="mic-btn" type="button" class="btn btn-ghost" aria-label="음성"><img class="tg-icon" src="/static/tg-microphone.svg" alt="음성"></button><button id="send-btn" type="submit" class="btn btn-primary" aria-label="보내기"><img class="tg-icon" src="/static/tg-send.svg" alt="보내기"></button>
   </form>
-  <div id="emoji-panel" hidden>
-    <div class="emoji-cats" aria-label="이모지 분류"><img class="tg-icon" src="/static/tg-smile.svg" alt="웃는 얼굴"><img class="tg-icon" src="/static/tg-stickers.svg" alt="스티커"></div><div class="emoji-moods"><button type="button" class="btn btn-ghost">기쁨</button><button type="button" class="btn btn-ghost">사랑</button><button type="button" class="btn btn-ghost">화남</button><button type="button" class="btn btn-ghost">슬픔</button><button type="button" class="btn btn-ghost">축하</button><button type="button" class="btn btn-ghost">인사</button></div>
-    <input id="emoji-search" class="field" placeholder="검색">
-    <div id="emoji-grid"></div><div class="emoji-tabs"><button type="button" class="btn btn-ghost">이모지</button><button type="button" class="btn btn-ghost">스티커</button><button type="button" class="btn btn-ghost">GIF</button><button type="button" class="btn btn-ghost" id="emoji-clear" aria-label="지우기"><img class="tg-icon" src="/static/tg-delete-left.svg" alt="지우기"></button></div>
+  <div id="emoji-panel" hidden role="dialog" aria-label="이모지·스티커·GIF">
+    <div class="emoji-cats" role="tablist" aria-label="이모지 분류">
+      <button type="button" class="btn btn-ghost emoji-cat" data-cat="all" aria-selected="true">전체</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="face" aria-selected="false">얼굴</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="hand" aria-selected="false">손</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="heart" aria-selected="false">마음</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="nature" aria-selected="false">자연</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="food" aria-selected="false">음식</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="object" aria-selected="false">사물</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="symbol" aria-selected="false">기호</button>
+    </div>
+    <div class="emoji-moods" aria-label="기분 분류"><button type="button" class="btn btn-ghost emoji-mood" data-mood="기쁨">기쁨</button><button type="button" class="btn btn-ghost emoji-mood" data-mood="사랑">사랑</button><button type="button" class="btn btn-ghost emoji-mood" data-mood="화남">화남</button><button type="button" class="btn btn-ghost emoji-mood" data-mood="슬픔">슬픔</button><button type="button" class="btn btn-ghost emoji-mood" data-mood="축하">축하</button><button type="button" class="btn btn-ghost emoji-mood" data-mood="인사">인사</button></div>
+    <input id="emoji-search" class="field" placeholder="검색" aria-label="이모지 검색" autocomplete="off">
+    <div id="emoji-grid" class="emoji-view" aria-label="이모지 목록"></div>
+    <div id="sticker-grid" class="emoji-view sticker-grid" aria-label="스티커 목록" hidden></div>
+    <div id="gif-grid" class="emoji-view gif-grid" aria-label="GIF 목록" hidden></div>
+    <p id="emoji-empty" hidden>찾은 항목이 없어요</p>
+    <div class="emoji-tabs" role="tablist" aria-label="이모지 종류"><button type="button" class="btn btn-ghost emoji-tab" data-tab="emoji" aria-selected="true"><img class="tg-icon" src="/static/tg-smile.svg" alt="">이모지</button><button type="button" class="btn btn-ghost emoji-tab" data-tab="sticker" aria-selected="false"><img class="tg-icon" src="/static/tg-stickers.svg" alt="">스티커</button><button type="button" class="btn btn-ghost emoji-tab" data-tab="gif" aria-selected="false">GIF</button><button type="button" class="btn btn-ghost" id="emoji-clear" aria-label="지우기" title="지우기"><img class="tg-icon" src="/static/tg-delete-left.svg" alt=""></button></div>
   </div>
-</div>
 
 <!-- AI 관리 전용 화면(0.8.0): AI 목록·AI 추가·추가된 AI별 설정·이 방 초대만 다룬다.
      주인 계정·비밀번호·2단계 인증은 메인 설정으로 옮겼다. -->

@@ -6,7 +6,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.64"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.65"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1682,19 +1682,227 @@ $("saved-row")?.addEventListener("click", () => {
   }
 });
 
-// 1.1.55 이모지 패널
-$("emoji-btn")?.addEventListener("click", () => {
-  const panel = $("emoji-panel"); panel.hidden = !panel.hidden;
-  if (!panel.hidden && !$("emoji-grid").children.length) {
-    for (const e of ["😀","😂","😊","😍","🤔","😴","👍","❤️","🎉","🔥","👀","🙏","💯","✨","🌙","☀️","😎","🥳"]) {
-      const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-ghost emoji-cell"; b.textContent = e;
-      b.addEventListener("click", () => { $("send-input").value += e; $("send-input").focus(); });
-      $("emoji-grid").appendChild(b);
-    }
+// 1.1.65 이모지 패널: 분류·검색·스티커·GIF 실제 동작, 밖 클릭·Esc·토글 닫기
+const EMOJI_DATA = [
+  ["😀","웃음 기쁨 얼굴","face"],["😂","눈물 웃음 기쁨","face"],["😊","미소 기쁨 인사","face"],["😍","사랑 하트 눈","face"],
+  ["🤔","생각 궁금","face"],["😴","잠 졸림 슬픔","face"],["😎","멋짐 선글라스","face"],["🥳","축하 파티 기쁨","face"],
+  ["😢","눈물 슬픔","face"],["😡","화남 분노","face"],["🥰","사랑 행복","face"],["😘","뽀뽀 사랑 인사","face"],
+  ["👍","좋아요 찬성 손","hand"],["👏","박수 축하 손","hand"],["🙏","부탁 감사 인사 손","hand"],["👋","인사 손 흔들기","hand"],
+  ["✌️","브이 승리 손","hand"],["🤝","악수 합의 손","hand"],["💪","힘 응원 손","hand"],["👀","눈 보기 주목","hand"],
+  ["❤️","사랑 하트","heart"],["💙","파란 하트 사랑","heart"],["💚","초록 하트 사랑","heart"],["💛","노란 하트 사랑","heart"],
+  ["💜","보라 하트 사랑","heart"],["🖤","검은 하트","heart"],["🌙","달 밤","nature"],["☀️","해 낮","nature"],
+  ["⭐","별","nature"],["🌸","꽃 봄 사랑","nature"],["🐶","강아지 동물","nature"],["🐱","고양이 동물","nature"],
+  ["🍎","사과 음식","food"],["🍓","딸기 음식 사랑","food"],["🍕","피자 음식","food"],["🍔","햄버거 음식","food"],
+  ["☕","커피 음식 인사","food"],["🍰","케이크 축하 음식","food"],["🎁","선물 축하 사물","object"],["🎈","풍선 축하 사물","object"],
+  ["📷","카메라 사진 사물","object"],["💡","전구 아이디어 사물","object"],["🔍","검색 돋보기 사물","object"],["🎉","축하 파티 폭죽","symbol"],
+  ["💯","백점 완벽 축하","symbol"],["✨","반짝 축하","symbol"],["✅","확인 완료 기호","symbol"],["❓","질문 기호","symbol"],
+];
+const STICKER_DATA = [
+  ["😀","기쁨"],["😍","사랑"],["😡","화남"],["😢","슬픔"],["🥳","축하"],["👋","인사"],["👍","좋아요"],["🙏","감사"],
+  ["🎉","파티"],["❤️","하트"],["🔥","인기"],["😴","졸림"],
+];
+const GIF_DATA = STICKER_DATA;
+let emojiTab = "emoji", emojiCat = "all", emojiMood = "";
+function emojiMatches(name, cat) {
+  const q = $("emoji-search").value.trim();
+  if (emojiCat !== "all" && cat && cat !== emojiCat) return false;
+  if (emojiMood && !name.includes(emojiMood)) return false;
+  return !q || name.includes(q);
+}
+function insertAtCursor(text) {
+  const input = $("send-input");
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  input.value = input.value.slice(0, start) + text + input.value.slice(end);
+  input.focus();
+  input.selectionStart = input.selectionEnd = start + text.length;
+  input.dispatchEvent(new Event("input", {bubbles: true}));
+}
+async function sendPanelMessage(body, attachmentIds = []) {
+  const payload = {body, channel_id: currentChannelId,
+    reply_to_id: replyTo ? replyTo.id : null, attachment_ids: attachmentIds};
+  if (!navigator.onLine) queueOffline(payload);
+  else {
+    try { await api("/api/messages", {method: "POST", body: JSON.stringify(payload)}); }
+    catch (err) { if (err.status) throw err; queueOffline(payload); }
   }
+  clearReplyEdit(); closeEmojiPanel(); await poll();
+}
+function drawEmojiCanvas(emoji, size, dy = 0) {
+  const c = document.createElement("canvas"); c.width = c.height = size;
+  const x = c.getContext("2d");
+  x.clearRect(0, 0, size, size);
+  x.font = `${Math.round(size * 0.78)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+  x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillText(emoji, size / 2, size / 2 + dy);
+  return c;
+}
+async function uploadPanelFile(file) {
+  const r = await fetch("/api/attachments", {method: "POST",
+    headers: {"X-Filename": encodeURIComponent(file.name)}, body: file});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.status);
+  return data.attachment.id;
+}
+async function sendSticker(emoji, label) {
+  try {
+    const blob = await new Promise((res) => drawEmojiCanvas(emoji, 256).toBlob(res, "image/png"));
+    const id = await uploadPanelFile(new File([blob], `스티커-${label}.png`, {type: "image/png"}));
+    await sendPanelMessage("", [id]);
+  } catch (err) { await floatingAlert("스티커를 보내지 못했어요", err.message); }
+}
+// 최소 GIF89a 인코더: 캔버스 프레임을 3-3-2 팔레트로 양자화해 실제 GIF 첨부를 만든다.
+function encodeGif(frames, size, delayCs = 18) {
+  const bytes = [];
+  const push = (...v) => bytes.push(...v);
+  const text = (s) => { for (const ch of s) push(ch.charCodeAt(0)); };
+  text("GIF89a"); push(size & 255, size >> 8, size & 255, size >> 8, 0xF7, 0, 0);
+  for (let i = 0; i < 256; i++) push((i >> 5) * 36, ((i >> 2) & 7) * 36, (i & 3) * 85);
+  push(0x21, 0xFF, 11); text("NETSCAPE2.0"); push(3, 1, 0, 0, 0);
+  for (const frame of frames) {
+    const px = frame.getContext("2d").getImageData(0, 0, size, size).data;
+    const idx = new Uint8Array(size * size);
+    for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+      const a = px[i + 3] / 255;
+      const r = Math.round(px[i] * a + 255 * (1 - a));
+      const g = Math.round(px[i + 1] * a + 255 * (1 - a));
+      const b = Math.round(px[i + 2] * a + 255 * (1 - a));
+      idx[j] = ((r >> 5) << 5) | ((g >> 5) << 2) | (b >> 6);
+    }
+    push(0x21, 0xF9, 4, 0, delayCs & 255, delayCs >> 8, 0, 0);
+    push(0x2C, 0, 0, 0, 0, size & 255, size >> 8, size & 255, size >> 8, 0, 8);
+    // LZW (최소 코드 크기 8)
+    const out = []; let cur = 0, bits = 0;
+    const emit = (code, width) => { cur |= code << bits; bits += width;
+      while (bits >= 8) { out.push(cur & 255); cur >>= 8; bits -= 8; } };
+    let dict = new Map(), next = 258, width = 9;
+    const reset = () => { dict = new Map(); next = 258; width = 9; };
+    emit(256, width);
+    let prefix = [idx[0]];
+    for (let i = 1; i < idx.length; i++) {
+      const k = idx[i], key = prefix.concat(k).join(",");
+      if (dict.has(key)) { prefix.push(k); continue; }
+      emit(prefix.length === 1 ? prefix[0] : dict.get(prefix.join(",")), width);
+      dict.set(key, next++);
+      if (next > (1 << width) && width < 12) width++;
+      if (next > 4094) { emit(256, width); reset(); }
+      prefix = [k];
+    }
+    emit(prefix.length === 1 ? prefix[0] : dict.get(prefix.join(",")), width);
+    emit(257, width);
+    if (bits > 0) out.push(cur & 255);
+    for (let i = 0; i < out.length; i += 255) {
+      const chunk = out.slice(i, i + 255); push(chunk.length, ...chunk);
+    }
+    push(0);
+  }
+  push(0x3B);
+  return new Blob([new Uint8Array(bytes)], {type: "image/gif"});
+}
+async function sendGif(emoji, label) {
+  try {
+    const frames = [-8, 0, 8, 0].map((dy) => drawEmojiCanvas(emoji, 128, dy));
+    const blob = encodeGif(frames, 128);
+    const id = await uploadPanelFile(new File([blob], `GIF-${label}.gif`, {type: "image/gif"}));
+    await sendPanelMessage("", [id]);
+  } catch (err) { await floatingAlert("GIF를 보내지 못했어요", err.message); }
+}
+function renderEmojiPanel() {
+  const grid = $("emoji-grid"), stickers = $("sticker-grid"), gifs = $("gif-grid");
+  grid.innerHTML = ""; stickers.innerHTML = ""; gifs.innerHTML = "";
+  let shown = 0;
+  for (const [emoji, name, cat] of EMOJI_DATA) {
+    if (!emojiMatches(name, cat)) continue;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn btn-ghost emoji-cell"; b.textContent = emoji;
+    b.title = name; b.setAttribute("aria-label", name);
+    b.addEventListener("click", () => insertAtCursor(emoji));
+    grid.appendChild(b); shown++;
+  }
+  for (const [emoji, label] of STICKER_DATA) {
+    if (!emojiMatches(label, null)) continue;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn btn-ghost sticker-cell";
+    b.innerHTML = `<span class="sticker-art">${emoji}</span><small>${label}</small>`;
+    b.setAttribute("aria-label", `스티커 ${label} 보내기`);
+    b.addEventListener("click", () => sendSticker(emoji, label));
+    stickers.appendChild(b); if (emojiTab === "sticker") shown++;
+  }
+  for (const [emoji, label] of GIF_DATA) {
+    if (!emojiMatches(label, null)) continue;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn btn-ghost gif-cell";
+    b.innerHTML = `<span class="gif-art">${emoji}</span><small>GIF ${label}</small>`;
+    b.setAttribute("aria-label", `GIF ${label} 보내기`);
+    b.addEventListener("click", () => sendGif(emoji, label));
+    gifs.appendChild(b); if (emojiTab === "gif") shown++;
+  }
+  grid.hidden = emojiTab !== "emoji";
+  stickers.hidden = emojiTab !== "sticker";
+  gifs.hidden = emojiTab !== "gif";
+  $("emoji-empty").hidden = shown > 0;
+  document.querySelectorAll(".emoji-tab").forEach((t) =>
+    t.setAttribute("aria-selected", t.dataset.tab === emojiTab ? "true" : "false"));
+  document.querySelectorAll(".emoji-cat").forEach((t) =>
+    t.setAttribute("aria-selected", t.dataset.cat === emojiCat ? "true" : "false"));
+  document.querySelectorAll(".emoji-mood").forEach((t) =>
+    t.classList.toggle("on", t.dataset.mood === emojiMood));
+}
+function positionEmojiPanel() {
+  const panel = $("emoji-panel"), btn = $("emoji-btn");
+  if (panel.hidden || !btn) return;
+  const r = btn.getBoundingClientRect();
+  const width = Math.min(400, window.innerWidth - 16);
+  panel.style.width = width + "px";
+  panel.style.left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8)) + "px";
+  panel.style.right = "auto";
+  const formTop = $("send-form").getBoundingClientRect().top;
+  panel.style.bottom = Math.max(8, window.innerHeight - formTop + 8) + "px";
+  panel.style.maxHeight = Math.max(220, formTop - 16) + "px";
+}
+function closeEmojiPanel() {
+  $("emoji-panel").hidden = true;
+  $("emoji-btn")?.setAttribute("aria-expanded", "false");
+}
+$("emoji-btn")?.addEventListener("click", () => {
+  const panel = $("emoji-panel");
+  if (!panel.hidden) { closeEmojiPanel(); return; }
+  panel.hidden = false;
+  $("emoji-btn").setAttribute("aria-expanded", "true");
+  renderEmojiPanel(); positionEmojiPanel();
 });
-
-$("emoji-clear")?.addEventListener("click",()=>{const i=$("send-input");i.value=[...i.value].slice(0,-1).join("");});
+document.querySelectorAll(".emoji-tab").forEach((t) => t.addEventListener("click", () => {
+  emojiTab = t.dataset.tab; renderEmojiPanel(); positionEmojiPanel();
+}));
+document.querySelectorAll(".emoji-cat").forEach((t) => t.addEventListener("click", () => {
+  emojiCat = t.dataset.cat; emojiTab = "emoji"; renderEmojiPanel(); positionEmojiPanel();
+}));
+document.querySelectorAll(".emoji-mood").forEach((t) => t.addEventListener("click", () => {
+  emojiMood = emojiMood === t.dataset.mood ? "" : t.dataset.mood;
+  renderEmojiPanel(); positionEmojiPanel();
+}));
+$("emoji-search")?.addEventListener("input", () => { renderEmojiPanel(); positionEmojiPanel(); });
+document.addEventListener("pointerdown", (e) => {
+  const panel = $("emoji-panel");
+  if (!panel.hidden && !panel.contains(e.target) && !$("emoji-btn").contains(e.target)) closeEmojiPanel();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("emoji-panel").hidden) { closeEmojiPanel(); $("emoji-btn")?.focus(); }
+});
+window.addEventListener("resize", positionEmojiPanel);
+$("emoji-clear")?.addEventListener("click", () => {
+  const input = $("send-input");
+  const end = input.selectionStart ?? input.value.length;
+  const before = input.value.slice(0, end);
+  const parts = typeof Intl !== "undefined" && Intl.Segmenter
+    ? [...new Intl.Segmenter("ko", {granularity: "grapheme"}).segment(before)].map((s) => s.segment)
+    : [...before];
+  parts.pop();
+  input.value = parts.join("") + input.value.slice(end);
+  input.focus();
+  input.selectionStart = input.selectionEnd = parts.join("").length;
+  input.dispatchEvent(new Event("input", {bubbles: true}));
+});
 
 // 1.1.55 연락처
 $("contacts-row")?.addEventListener("click",()=>{for(const s of ["room-list","saved-row","contacts-row","room-search","folder-tabs"]) $(s).hidden=true;document.querySelector(".room-list-head").hidden=true;$("contacts-panel").hidden=false;document.body.classList.add("contacts-open");});
@@ -1928,3 +2136,9 @@ $("row-menu-profile")?.addEventListener("click", () => {
   $("new-message-row-menu").hidden = true;
   if (rowMenuTarget) showParticipantFloating(rowMenuTarget);
 });
+// 1.1.65 모바일 입력 안내 잘림 방지
+function fitSendPlaceholder() {
+  $("send-input").placeholder = window.innerWidth <= 768 ? "메시지 입력" : "@멘션으로 AI를 불러 보세요";
+}
+window.addEventListener("resize", fitSendPlaceholder);
+fitSendPlaceholder();
