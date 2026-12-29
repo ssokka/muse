@@ -30,7 +30,7 @@
     <label>복구 코드 <input id="reset-code" class="field"></label>
     <label>새 비밀번호 <input id="reset-pw" type="password" class="field"></label>
     <button id="reset-btn" type="button" class="btn btn-secondary">복구 코드로 재설정</button>
-    <p>복구 코드가 없으면 서버 관리자가 재설정해야 합니다.</p></details>
+    <p>복구 코드 없음: 관리자 재설정 필요</p></details>
   </div>
 </section>
 
@@ -55,6 +55,7 @@
       <button id="ai-manage-btn" type="button" hidden class="btn btn-secondary">AI 관리</button>
       <button id="settings-btn" type="button" class="btn btn-secondary">설정</button>
       <button id="stop-btn" type="button" class="btn btn-danger stop-btn">비상 정지</button>
+      <button id="logout-btn" type="button" class="btn btn-secondary">로그아웃</button>
       </div>
     </div>
     <div id="search-row" hidden>
@@ -152,7 +153,7 @@
     <ul id="admin-list"></ul>
 
     <h3>+ AI 추가</h3>
-    <p class="dialog-desc">연결 방식을 골라 주세요. 고르면 아래 입력칸이 그 방식에 맞게 바뀌어요.</p>
+    <p class="dialog-desc">연결 방식 선택. 입력칸 자동 변경</p>
     <div class="add-kind-cards">
       <!-- 버튼: AI 추가 'API형 AI 추가', 키를 붙여넣어 직접 연결하는 입력칸을 연다 -->
       <button id="add-api-btn" type="button" aria-pressed="true" class="btn btn-secondary add-kind-card">
@@ -194,7 +195,7 @@
         <button id="bridge-prompt-copy" type="button" class="btn btn-secondary">프롬프트 복사</button>
         <p id="bridge-prompt-copied" role="status"></p>
       </div>
-      <label>답변 자유도 <select id="pf-temperature" class="field select-field"><option value="0.3">낮음</option><option value="0.7" selected>보통</option><option value="1.2">높음</option></select><small>낮을수록 일정하게, 높을수록 다양하게 답합니다</small></label>
+      <label>답변 자유도 <select id="pf-temperature" class="field select-field"><option value="0.3">낮음</option><option value="0.7" selected>보통</option><option value="1.2">높음</option></select><small>낮음: 일정 / 높음: 다양</small></label>
       <label>기억 범위 <select id="pf-memory-scope" class="field select-field"><option value="none">없음</option><option value="recent">최근</option><option value="all">전체</option></select></label>
       <label>기억 개수 <input id="pf-memory-count" type="number" min="0" max="200" class="field"></label>
       <label>역할 프롬프트 <textarea id="pf-prompt" rows="3" class="field"></textarea></label>

@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.25"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.26"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1367,11 +1367,11 @@ window.aiRoomCheckVersion = checkVersion; // ui_check 배너 점검용
 checkVersion();
 setInterval(checkVersion, 60000);
 
-$("reset-btn").addEventListener("click", async () => { try { await api("/api/password-reset",{method:"POST",body:JSON.stringify({id:$("login-id").value.trim(),recovery_code:$("reset-code").value.trim(),new_password:$("reset-pw").value})}); $("login-error").textContent="비밀번호를 바꿨습니다. 새 비밀번호로 로그인하세요."; } catch(e){ $("login-error").textContent="재설정 실패: "+e.message; } });
+$("reset-btn").addEventListener("click", async () => { try { await api("/api/password-reset",{method:"POST",body:JSON.stringify({id:$("login-id").value.trim(),recovery_code:$("reset-code").value.trim(),new_password:$("reset-pw").value})}); $("login-error").textContent="비밀번호 변경 완료. 새 비밀번호 로그인"; } catch(e){ $("login-error").textContent="재설정 실패: "+e.message; } });
 $("recovery-btn").addEventListener("click", async () => { try { const r=await api("/api/me/recovery-codes",{method:"POST",body:JSON.stringify({current_password:$("my-cur-pw").value})}); $("recovery-out").textContent=r.recovery_codes.join("\n"); } catch(e){ $("recovery-out").textContent="실패: "+e.message; } });
 $("login-history-btn").addEventListener("click", async () => { const r=await api("/api/me/login-history"); $("login-history").innerHTML=r.history.map(x=>`<li>${new Date(x.ts*1000).toLocaleString()} ${x.ok?"성공":"실패"} ${x.device||""}</li>`).join(""); });
 $("sessions-btn").addEventListener("click", async () => { const r=await api("/api/me/sessions"); $("sessions-list").innerHTML=r.sessions.map(x=>`<li>${x.current?"현재 기기":"다른 기기"} ${x.device||""}</li>`).join(""); });
-$("logout-others-btn").addEventListener("click", async () => { await api("/api/me/logout-others",{method:"POST",body:"{}"}); $("sessions-list").innerHTML="<li>다른 기기를 로그아웃했습니다.</li>"; });
+$("logout-others-btn").addEventListener("click", async () => { await api("/api/me/logout-others",{method:"POST",body:"{}"}); $("sessions-list").innerHTML="<li>다른 기기 로그아웃 완료</li>"; });
 $("limits-save").addEventListener("click", async () => { await api("/api/settings/limits",{method:"POST",body:JSON.stringify({consecutive_limit:Number($("consecutive-limit").value)})}); });
 $("invite-link-btn").addEventListener("click", async () => { const cid=$("channel-select").value; const r=await api(`/api/channels/${cid}/invite-link`,{method:"POST",body:"{}"}); $("invite-link-out").textContent=location.origin+"/?invite="+r.invite_token; });
 
@@ -1466,7 +1466,7 @@ $("free-limit-save").addEventListener("click", async () => {
 $("backup-btn").addEventListener("click", () => { location.href = "/api/backup"; });
 $("restore-btn").addEventListener("click", async () => {
   const file = $("restore-input").files[0];
-  if (!file) { $("backup-state").textContent = "복원 파일을 골라 주세요."; return; }
+  if (!file) { $("backup-state").textContent = "복원 파일 선택 필요"; return; }
   const ok = await floatingConfirm("복원 실행",
     "지금 DB와 첨부를 백업 파일 내용으로 되돌릴까요?", "복원 실행");
   if (!ok) return;
@@ -1474,7 +1474,7 @@ $("restore-btn").addEventListener("click", async () => {
     const r = await fetch("/api/restore", {method: "POST", body: file});
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || r.status);
-    $("backup-state").textContent = "복원했습니다. 새로고침합니다.";
+    $("backup-state").textContent = "복원 완료. 새로고침";
     location.reload();
   } catch (err) { $("backup-state").textContent = "복원 실패: " + err.message; }
 });
@@ -1532,7 +1532,7 @@ function showImageLarge(att) {
 
 $("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());
 
-// 1.1.25 참여자 패널·테마
+// 1.1.26 참여자 패널·테마
 $("participants-btn")?.addEventListener("click", () => {
   const head = document.querySelector(".participants-head");
   const body = document.querySelector(".participants-body");
@@ -1555,4 +1555,9 @@ $("theme-btn")?.addEventListener("click", () => {
   const cur = localStorage.getItem("airoom-theme") || "dark";
   const next = THEMES[(THEMES.findIndex((x) => x[0] === cur) + 1) % THEMES.length][0];
   applyTheme(next);
+});
+
+$("logout-btn")?.addEventListener("click", async () => {
+  await api("/api/logout", {method: "POST", body: "{}"}).catch(() => {});
+  location.reload();
 });

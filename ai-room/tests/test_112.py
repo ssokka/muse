@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.25"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.26"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -124,3 +124,9 @@ class ParticipantsThemeTest(unittest.TestCase):
     def test_participants_theme(self):
         html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
         self.assertIn("participants-btn",html); self.assertIn("theme-btn",html); self.assertIn("airoom-theme",js)
+
+class LogoutKoreanTest(unittest.TestCase):
+    def test_logout_korean(self):
+        html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
+        self.assertIn("logout-btn",html); self.assertIn("/api/logout",js)
+        self.assertNotIn("골라 주세요",html)

@@ -1,4 +1,4 @@
-"""1.1.25: 기본 채널 자동 생성이 없어졌으므로, 시험에서는 첫 방을 직접 만든다."""
+"""1.1.26: 기본 채널 자동 생성이 없어졌으므로, 시험에서는 첫 방을 직접 만든다."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
