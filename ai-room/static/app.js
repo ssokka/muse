@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.24"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.25"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1531,3 +1531,28 @@ function showImageLarge(att) {
 }
 
 $("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());
+
+// 1.1.25 참여자 패널·테마
+$("participants-btn")?.addEventListener("click", () => {
+  const head = document.querySelector(".participants-head");
+  const body = document.querySelector(".participants-body");
+  const open = head.hidden;
+  head.hidden = !open; body.hidden = !open;
+});
+$("room-name")?.addEventListener("click", () => $("participants-btn")?.click());
+const THEMES = [["dark","🌙","다크"],["light","☀️","라이트"],["auto","◐","시스템 자동"]];
+function applyTheme(name) {
+  const eff = name === "auto"
+    ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : name;
+  document.documentElement.dataset.theme = eff;
+  const cur = THEMES.find((x) => x[0] === name) || THEMES[0];
+  const btn = $("theme-btn");
+  if (btn) { btn.textContent = cur[1]; btn.setAttribute("aria-label", "현재 테마: " + cur[2]); }
+  localStorage.setItem("airoom-theme", name);
+}
+applyTheme(localStorage.getItem("airoom-theme") || "dark");
+$("theme-btn")?.addEventListener("click", () => {
+  const cur = localStorage.getItem("airoom-theme") || "dark";
+  const next = THEMES[(THEMES.findIndex((x) => x[0] === cur) + 1) % THEMES.length][0];
+  applyTheme(next);
+});
