@@ -472,3 +472,12 @@ html[data-theme="light"] .login-card,html[data-theme="light"] .modal{background:
 .btn-ghost{min-height:36px;padding:6px 10px}
 .modal .btn{width:100%;margin-top:8px}
 #participants .btn,#room-list .btn{width:auto}
+
+/* 1.1.28 텔레그램식 다듬기 */
+.bubble{border-radius:12px;padding:6px 10px;max-width:520px}
+.msg.own .bubble{background:#2b5278;border-bottom-right-radius:4px}
+.msg:not(.own) .bubble{background:#182533;border-bottom-left-radius:4px}
+html[data-theme="light"] .msg.own .bubble{background:#effdde}
+html[data-theme="light"] .msg:not(.own) .bubble{background:#fff}
+#send-form{border-radius:999px}
+header{backdrop-filter:blur(8px)}

@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.27"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.28"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -135,3 +135,8 @@ class ButtonStyleTest(unittest.TestCase):
     def test_button_unify_official_icons(self):
         css=(ROOT/"static/style.css").read_text(); js=(ROOT/"static/app.js").read_text()
         self.assertIn("border-radius:999px",css); self.assertIn("BRAND_ICONS",js)
+
+class TelegramPolishTest(unittest.TestCase):
+    def test_telegram_bubble(self):
+        css=(ROOT/"static/style.css").read_text()
+        self.assertIn("#2b5278",css)
