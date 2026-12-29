@@ -334,14 +334,14 @@
 
 <p id="offline-queue-state" role="status" hidden></p>
 <dialog id="templates-dialog" class="modal" aria-label="프롬프트 템플릿">
-  <h2>프롬프트 템플릿</h2>
+  <div class="search-head"><h2>템플릿</h2>
+  <button id="templates-close" type="button" class="btn btn-ghost" aria-label="닫기">×</button></div>
   <ul id="templates-list"></ul>
+  <p id="templates-empty" hidden>템플릿이 없어요</p>
   <label>이름 <input id="template-name" class="field"></label>
   <label>내용 <textarea id="template-body" rows="4" class="field" placeholder="{주제}처럼 빈칸을 넣을 수 있어요"></textarea></label>
   <!-- 버튼: 템플릿 창 '템플릿 저장', 이름과 내용을 내 템플릿으로 저장한다 -->
-  <button id="template-save" type="button" class="btn btn-primary modal-save">템플릿 저장</button>
-  <!-- 버튼: 템플릿 창 아래 '닫기', 창만 닫는다 -->
-  <button id="templates-close" type="button" class="btn btn-secondary modal-cancel">닫기</button>
+  <button id="template-save" type="button" class="btn btn-primary modal-save">+ 새 템플릿</button>
 </dialog>
 <dialog id="reask-dialog" class="modal" aria-label="다른 AI 재질문">
   <h2>다른 AI 재질문</h2>

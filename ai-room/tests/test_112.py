@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.19"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.20"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -94,3 +94,8 @@ class StatusLineTest(unittest.TestCase):
     def test_status_line(self):
         html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
         self.assertIn('id="typing-work"',html); self.assertIn("외 ${serverTyping.length - 1}명 입력 중",js)
+
+class TemplateModalTest(unittest.TestCase):
+    def test_template_modal(self):
+        html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
+        self.assertIn("템플릿이 없어요",html); self.assertIn("+ 새 템플릿",html); self.assertIn("setSelectionRange",js)

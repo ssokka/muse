@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.19"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.20"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1385,22 +1385,33 @@ $("summary-btn").addEventListener("click", async () => {
 async function loadTemplates() {
   const data = await api("/api/templates");
   const ul = $("templates-list"); ul.innerHTML = "";
+  $("templates-empty").hidden = data.templates.length > 0;
   for (const t of data.templates) {
-    const li = document.createElement("li");
-    const name = document.createElement("b"); name.textContent = t.name + " ";
+    const li = document.createElement("li"); li.className = "template-item";
+    const head = document.createElement("div"); head.className = "template-head";
+    const name = document.createElement("b"); name.textContent = t.name;
     const useBtn = document.createElement("button");
     useBtn.type = "button"; useBtn.className = "btn btn-secondary"; useBtn.textContent = "사용";
     useBtn.addEventListener("click", async () => {
       const r = await api(`/api/templates/${t.id}/render`, {method: "POST", body: "{}"});
-      $("send-input").value = r.text;
-      $("templates-dialog").close(); $("send-input").focus();
+      const input = $("send-input"); input.value = r.text;
+      $("templates-dialog").close(); input.focus();
+      const blank = r.text.indexOf("{");
+      if (blank >= 0) input.setSelectionRange(blank, blank);
+      autoGrowSend();
     });
-    const delBtn = document.createElement("button");
-    delBtn.type = "button"; delBtn.className = "btn btn-ghost"; delBtn.textContent = "삭제";
-    delBtn.addEventListener("click", async () => {
-      await api(`/api/templates/${t.id}`, {method: "DELETE"}); await loadTemplates();
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button"; menuBtn.className = "btn btn-ghost"; menuBtn.textContent = "⋯";
+    menuBtn.setAttribute("aria-label", "수정·삭제");
+    menuBtn.addEventListener("click", async () => {
+      if (await floatingConfirm("템플릿 삭제", `'${t.name}' 템플릿을 삭제할까요?`)) {
+        await api(`/api/templates/${t.id}`, {method: "DELETE"}); await loadTemplates();
+      } else { $("template-name").value = t.name; $("template-body").value = t.body; }
     });
-    li.append(name, useBtn, delBtn); ul.appendChild(li);
+    head.append(name, useBtn, menuBtn);
+    const preview = document.createElement("div"); preview.className = "template-preview";
+    preview.textContent = t.body;
+    li.append(head, preview); ul.appendChild(li);
   }
 }
 $("templates-btn").addEventListener("click", async () => {
