@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.43"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.44"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -587,7 +587,21 @@ async function loadChannels() {
   }
   const cur = channels.find((c) => c.id === currentChannelId);
   const rl = $("room-list"); rl.innerHTML = "";
-  for (const c of channels) {
+  const archived = new Set(JSON.parse(localStorage.getItem("airoom-archived") || "[]"));
+  const archChannels = channels.filter((c) => archived.has(c.id));
+  if (archChannels.length && !window._archView) {
+    const ali = document.createElement("li"); ali.className = "room-item archive-row";
+    ali.innerHTML = "<span>🗄</span><span class='room-item-name'>보관한 대화방</span><span class='room-item-preview'>보관 미리보기</span>";
+    ali.addEventListener("click", async () => { window._archView = true; await loadChannels(); });
+    rl.appendChild(ali);
+  }
+  if (window._archView) {
+    const head = document.createElement("li"); head.className = "room-item archive-head";
+    head.innerHTML = "<span>‹</span><span class='room-item-name'>보관한 대화방</span>";
+    head.addEventListener("click", async () => { window._archView = false; await loadChannels(); });
+    rl.appendChild(head);
+  }
+  for (const c of channels.filter((c) => window._archView ? archived.has(c.id) : !archived.has(c.id))) {
     const li = document.createElement("li");
     li.className = "room-item" + (c.id === currentChannelId ? " active" : "");
     const name = document.createElement("span"); name.className = "room-item-name"; name.textContent = c.name;
@@ -1540,7 +1554,7 @@ function showImageLarge(att) {
 
 $("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());
 
-// 1.1.43 참여자 패널·테마
+// 1.1.44 참여자 패널·테마
 $("participants-btn")?.addEventListener("click", () => {
   const head = document.querySelector(".participants-head");
   const body = document.querySelector(".participants-body");
@@ -1574,7 +1588,14 @@ function showRoomMenu(c, x, y) {
   const menu = $("room-menu"); menu.innerHTML = ""; menu.hidden = false;
   menu.style.left = x + "px"; menu.style.top = y + "px";
   const items = [["📂","방 열기", async () => { currentChannelId = c.id; resetMessages(); await loadChannels(); await poll(); }],
-    ["●","읽지 않음으로 표시", () => {}], ["📌","고정", () => {}], ["🔕","알림 끄기", () => {}]];
+    ["●","읽지 않음으로 표시", () => {}], ["📌","고정", () => {}], ["🔕","알림 끄기", () => {}],
+    ["🗄", (JSON.parse(localStorage.getItem("airoom-archived") || "[]").includes(c.id) ? "보관 해제" : "보관"), async () => {
+      const set = new Set(JSON.parse(localStorage.getItem("airoom-archived") || "[]"));
+      if (set.has(c.id)) set.delete(c.id); else set.add(c.id);
+      localStorage.setItem("airoom-archived", JSON.stringify([...set]));
+      if (!set.size) window._archView = false;
+      await loadChannels();
+    }], ["🚩","신고하기", () => {}]];
   if (me && me.role === "owner") items.push(["🗑","방 삭제", async () => {
     if (await floatingConfirm("방 삭제", `'${c.name}' 방을 삭제할까요?`)) {
       await api(`/api/channels/${c.id}`, {method: "DELETE"}); await loadChannels(); await poll();
@@ -1595,7 +1616,7 @@ $("room-search")?.addEventListener("input", (e) => {
     li.hidden = q && !li.textContent.includes(q);
 });
 
-// 1.1.43 봇 명령 팝업
+// 1.1.44 봇 명령 팝업
 $("send-input").addEventListener("input", () => {
   const box=$("command-box"), v=$("send-input").value;
   if (!v.startsWith("/")) { box.hidden=true; return; }
@@ -1611,7 +1632,7 @@ $("send-input").addEventListener("input", () => {
 });
 $("emoji-btn").addEventListener("click",()=>{ $("send-input").value+="😊"; $("send-input").focus(); });
 
-// 1.1.43 폴더
+// 1.1.44 폴더
 $("folder-btn").addEventListener("click",()=>{ $("folder-panel").hidden=false; $("room-list").hidden=true; });
 $("folder-back").addEventListener("click",()=>{ $("folder-panel").hidden=true; $("room-list").hidden=false; });
 $("folder-new").addEventListener("click",()=>{ $("folder-panel").hidden=true; $("folder-create").hidden=false; });
