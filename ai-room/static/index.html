@@ -111,7 +111,11 @@
     </div>
   </aside>
 
-  <div id="typing" hidden aria-live="polite"></div>
+  <div id="typing" hidden aria-live="polite">
+    <span id="typing-left"></span>
+    <span id="typing-stop" hidden>비상 정지 중</span>
+    <button id="typing-work" type="button" class="btn btn-ghost" hidden></button>
+  </div>
 
   <!-- 하단 고정 입력창 + @멘션 자동완성 -->
   <form id="send-form">

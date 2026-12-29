@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.18"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.19"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -184,14 +184,16 @@ function renderStop() {
 
 function renderTyping() {
   const box = $("typing");
-  box.hidden = serverTyping.length === 0;
-  box.innerHTML = "";
-  if (serverTyping.length) {
-    const span = document.createElement("span");
-    span.className = "dots";
-    span.textContent = serverTyping.map((t) => t.name).join(", ") + " 입력 중";
-    box.appendChild(span);
-  }
+  const stopped = $("stop-state").textContent === "비상 정지 중";
+  box.hidden = serverTyping.length === 0 && !stopped;
+  const left = $("typing-left");
+  left.textContent = serverTyping.length === 0 ? "" :
+    serverTyping.length === 1 ? `${serverTyping[0].name} 입력 중` :
+    `${serverTyping[0].name} 외 ${serverTyping.length - 1}명 입력 중`;
+  $("typing-stop").hidden = !stopped;
+  const work = $("typing-work");
+  work.hidden = serverTyping.length === 0;
+  work.textContent = `작업 중 ${serverTyping.length}건`;
   const list = $("work-list");
   list.innerHTML = "";
   for (const t of serverTyping) {
@@ -1451,3 +1453,7 @@ $("participants-toggle").addEventListener("click", () => {
 });
 
 $("search-btn-modal").addEventListener("click", () => { $("search-input").value = $("search-input-modal").value; runSearch(); });
+
+$("typing-work").addEventListener("click", () => {
+  document.getElementById("room").classList.remove("status-collapsed");
+});
