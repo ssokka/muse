@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.39"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.40"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -384,6 +384,12 @@ function renderMessage(m) {
     bubble.appendChild(card);
   }
   wrap.appendChild(bubble);
+  if (!m.deleted && /예\s*\/\s*아니오/.test(m.body||"")) {
+    const brow=document.createElement("div"); brow.className="bot-buttons";
+    for (const label of ["예","아니오"]) { const b=document.createElement("button"); b.type="button"; b.className="bot-btn"; b.textContent=label; brow.appendChild(b); }
+    const link=document.createElement("button"); link.type="button"; link.className="bot-btn bot-btn-wide"; link.textContent="링크 열기 ↗"; brow.appendChild(link);
+    wrap.appendChild(brow);
+  }
   if (!m.deleted && (m.reactions || []).length) {
     const rrow = document.createElement("div"); rrow.className = "reactions-row";
     for (const r of m.reactions) {
@@ -1534,7 +1540,7 @@ function showImageLarge(att) {
 
 $("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());
 
-// 1.1.39 참여자 패널·테마
+// 1.1.40 참여자 패널·테마
 $("participants-btn")?.addEventListener("click", () => {
   const head = document.querySelector(".participants-head");
   const body = document.querySelector(".participants-body");
@@ -1588,3 +1594,19 @@ $("room-search")?.addEventListener("input", (e) => {
   for (const li of document.querySelectorAll(".room-item"))
     li.hidden = q && !li.textContent.includes(q);
 });
+
+// 1.1.40 봇 명령 팝업
+$("send-input").addEventListener("input", () => {
+  const box=$("command-box"), v=$("send-input").value;
+  if (!v.startsWith("/")) { box.hidden=true; return; }
+  box.innerHTML="";
+  for (const [cmd,desc] of [["/시작","봇 시작"],["/도움","도움말 보기"]]) {
+    if (!cmd.startsWith(v)) continue;
+    const row=document.createElement("button"); row.type="button"; row.className="command-row";
+    row.innerHTML=`<span class="command-name">${cmd}</span><span class="command-desc">${desc}</span>`;
+    row.addEventListener("click",()=>{ $("send-input").value=cmd; box.hidden=true; $("send-input").focus(); });
+    box.appendChild(row);
+  }
+  box.hidden=!box.children.length;
+});
+$("emoji-btn").addEventListener("click",()=>{ $("send-input").value+="😊"; $("send-input").focus(); });

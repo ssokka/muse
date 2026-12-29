@@ -125,6 +125,7 @@
 
   <!-- 하단 고정 입력창 + @멘션 자동완성 -->
   <form id="send-form">
+    <div id="command-box" hidden></div>
     <div id="mention-box" hidden role="listbox" aria-label="@멘션 자동완성"></div>
     <div id="reply-bar" hidden>
       <span id="reply-bar-text"></span>
@@ -140,7 +141,7 @@
     <textarea id="send-input" rows="1" placeholder="@멘션으로 AI를 불러 보세요" autocomplete="off"
            aria-label="메시지 입력" class="field"></textarea>
     <!-- 버튼: 하단 입력창 오른쪽 '보내기', 입력 내용이 있을 때 눌러 전송 -->
-    <button id="send-btn" type="submit" class="btn btn-primary" aria-label="보내기">➤</button>
+    <button id="emoji-btn" type="button" class="btn btn-ghost" aria-label="이모지">😊</button><button id="mic-btn" type="button" class="btn btn-ghost" aria-label="음성">🎤</button><button id="send-btn" type="submit" class="btn btn-primary" aria-label="보내기">➤</button>
   </form>
 </div>
 
