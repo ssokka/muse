@@ -578,3 +578,29 @@ dialog,.modal{border-radius:12px!important}
 .folder-plus{margin-left:auto}.folder-new{width:100%;background:#3390ec;color:#fff}
 .folder-check{width:40px;height:40px;border-radius:999px!important;background:#3390ec;color:#fff}
 #folder-tabs{display:flex;gap:6px;overflow-x:auto;padding:6px}
+
+/* 1.1.45 저장한 메시지 */
+#saved-row{cursor:pointer}
+.saved-empty{display:flex;justify-content:center;padding:40px 16px}
+.saved-card{background:#fff;color:#111;text-align:center;padding:32px;max-width:420px}
+.saved-icon{font-size:56px}
+
+/* 1.1.46 디자인 기준 확정 */
+.unread-badge{border-radius:8px!important}
+#topic-toggle{border-radius:8px!important}
+#status,#status-divider{display:none!important}
+#app-version,#conn{display:none!important}
+#search-input,#search-btn{display:none!important}
+#header-main{justify-content:flex-start}
+#menu-btn{margin-left:auto}
+
+/* 1.1.47 텔레그램 아이콘 (출처: Ajaxy/telegram-tt font-icons) */
+.tg-icon{width:24px;height:24px;vertical-align:middle;filter:invert(.7)}
+#emoji-panel{background:#fff;color:#111;padding:10px;max-width:760px;margin:0 auto}
+.emoji-tabs{display:flex;gap:6px}#emoji-grid{display:grid;grid-template-columns:repeat(8,1fr)}
+.emoji-cell{font-size:24px}
+
+/* 1.1.48 이모지 패널 */
+#emoji-grid{grid-template-columns:repeat(9,1fr)}
+#emoji-panel{position:relative;margin-left:auto;margin-right:16px;width:min(420px,92vw)}
+.emoji-cats{font-size:20px;letter-spacing:8px;padding:6px}

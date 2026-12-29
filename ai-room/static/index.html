@@ -41,11 +41,11 @@
       <span id="room-name">AI 단톡방</span> <span id="app-version" title="현재 버전"></span> <span id="unread-total" hidden aria-label="전체 안 읽은 글"></span>
       <span id="conn"><span class="conn-dot" aria-hidden="true"></span>연결 확인 중</span>
       <input id="search-input" placeholder="메시지 검색" aria-label="메시지 검색" class="field">
-      <button id="search-btn" type="button" class="btn btn-secondary">검색</button>
+      <button id="search-btn" type="button" class="btn btn-secondary" aria-label="검색"><img class="tg-icon" src="/static/tg-search.svg" alt="검색"></button>
       <button id="search-toggle-btn" type="button" class="btn btn-ghost" aria-label="검색 열기">🔍</button>
       <button id="theme-btn" type="button" class="btn btn-ghost" aria-label="현재 테마: 다크">🌙</button>
       <button id="participants-btn" type="button" class="btn btn-ghost" aria-label="참여자">👥</button>
-      <button id="menu-btn" type="button" class="btn btn-ghost" aria-label="메뉴">⋯</button>
+      <button id="menu-btn" type="button" class="btn btn-ghost" aria-label="메뉴"><img class="tg-icon" src="/static/tg-more.svg" alt="메뉴"></button>
       <div id="header-menu" hidden>
       <button id="channel-add-btn" type="button" hidden class="btn btn-secondary">방 추가</button>
       <button id="channel-rename-btn" type="button" class="btn btn-secondary">방 이름 바꾸기</button><button id="channel-leave-btn" type="button" class="btn btn-secondary">방 나가기</button><button id="channel-delete-btn" type="button" hidden class="btn btn-danger">방 삭제</button>
@@ -73,7 +73,7 @@
       <button id="folder-btn" type="button" class="btn btn-ghost" aria-label="폴더">📁</button><button id="room-add-btn" type="button" class="btn btn-ghost" aria-label="방 추가" title="방 추가">+</button>
     </div>
     <input id="room-search" placeholder="검색" aria-label="방 검색" class="field">
-    <div id="folder-tabs" hidden></div><ul id="room-list"></ul>
+    <div id="saved-row" class="folder-row" role="button" tabindex="0"><span>🔖</span><span><b>저장한 메시지</b><br><small id="saved-count">글 0개</small></span></div><div id="folder-tabs" hidden></div><ul id="room-list"></ul>
     <div id="folder-panel" hidden>
       <div class="folder-head"><button id="folder-back" type="button" class="btn btn-ghost" aria-label="뒤로">‹</button><h2>채팅 폴더</h2></div>
       <p class="folder-desc">대화 정리·공유</p><h3>폴더</h3>
@@ -106,7 +106,7 @@
 
   <div id="no-room" class="empty-state" hidden><p>방이 없어요</p><button id="no-room-create" type="button" class="btn btn-primary">방 만들기</button></div>
   <div id="pin-bar" hidden><button id="pin-bar-btn" type="button" class="btn btn-ghost"></button></div>
-  <main id="messages" aria-live="polite" aria-label="메시지"></main>
+  <div id="saved-empty" class="saved-empty" hidden><div class="saved-card"><div class="saved-icon">🔖</div><b>메시지를 여기에 저장하세요</b><p>전달로 저장한 글이 여기에 모여요</p></div></div><main id="messages" aria-live="polite" aria-label="메시지"></main>
   <div id="messages-empty" class="empty-state" hidden><p>아직 메시지가 없어요</p><p>@멘션으로 AI를 불러 보세요</p></div>
 
   <div id="status-divider" class="panel-divider" role="separator" aria-label="작업 모니터 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절">⋮</div>
@@ -153,14 +153,19 @@
     <div id="attach-chips" hidden></div>
     <span id="draft-saved" hidden>초안 저장됨</span>
     <!-- 버튼: 하단 입력창 왼쪽 '파일 첨부', 파일을 골라 개당 10MB까지 첨부한다(드래그도 가능) -->
-    <button id="attach-btn" type="button" class="btn btn-ghost" aria-label="파일 첨부" title="파일 첨부">📎</button>
+    <button id="attach-btn" type="button" class="btn btn-ghost" aria-label="파일 첨부" title="파일 첨부"><img class="tg-icon" src="/static/tg-attach.svg" alt="첨부"></button>
     <input id="attach-input" type="file" multiple hidden class="field"
            accept=".png,.jpg,.jpeg,.gif,.webp,.txt,.md,.csv,.json,.log,.pdf,.zip,.docx,.xlsx,.pptx,.mp3,.wav,.mp4">
     <textarea id="send-input" rows="1" placeholder="@멘션으로 AI를 불러 보세요" autocomplete="off"
            aria-label="메시지 입력" class="field"></textarea>
     <!-- 버튼: 하단 입력창 오른쪽 '보내기', 입력 내용이 있을 때 눌러 전송 -->
-    <button id="emoji-btn" type="button" class="btn btn-ghost" aria-label="이모지">😊</button><button id="mic-btn" type="button" class="btn btn-ghost" aria-label="음성">🎤</button><button id="send-btn" type="submit" class="btn btn-primary" aria-label="보내기">➤</button>
+    <button id="emoji-btn" type="button" class="btn btn-ghost" aria-label="이모지"><img class="tg-icon" src="/static/tg-smile.svg" alt="이모지"></button><button id="mic-btn" type="button" class="btn btn-ghost" aria-label="음성"><img class="tg-icon" src="/static/tg-microphone.svg" alt="음성"></button><button id="send-btn" type="submit" class="btn btn-primary" aria-label="보내기"><img class="tg-icon" src="/static/tg-send.svg" alt="보내기"></button>
   </form>
+  <div id="emoji-panel" hidden>
+    <div class="emoji-cats" aria-label="최근 사용 웃는 얼굴 동물 음식 활동 여행 사물 기호 국기">🕐 😀 🐶 🍔 ⚽ 🚗 💡 ❤️ 🏳️</div><div class="emoji-moods"><button type="button" class="btn btn-ghost">기쁨</button><button type="button" class="btn btn-ghost">사랑</button><button type="button" class="btn btn-ghost">화남</button><button type="button" class="btn btn-ghost">슬픔</button><button type="button" class="btn btn-ghost">축하</button><button type="button" class="btn btn-ghost">인사</button></div>
+    <input id="emoji-search" class="field" placeholder="검색">
+    <div id="emoji-grid"></div><div class="emoji-tabs"><button type="button" class="btn btn-ghost">이모지</button><button type="button" class="btn btn-ghost">스티커</button><button type="button" class="btn btn-ghost">GIF</button><button type="button" class="btn btn-ghost" id="emoji-clear" aria-label="지우기">⌫</button></div>
+  </div>
 </div>
 
 <!-- AI 관리 전용 화면(0.8.0): AI 목록·AI 추가·추가된 AI별 설정·이 방 초대만 다룬다.
