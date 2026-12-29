@@ -6,7 +6,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.59"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.60"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -93,6 +93,15 @@ function badgeEl(p) {
   const badge = document.createElement("span");
   badge.className = "badge badge-" + kindOf(p);
   badge.textContent = badgeText(p);
+  return badge;
+}
+// 1.1.60 메시지 발신자 이름 옆 사람·AI 배지
+function senderBadgeEl(p) {
+  const isAi = p && p.role === "ai";
+  const badge = document.createElement("span");
+  badge.className = "sender-badge " + (isAi ? "sender-badge-ai" : "sender-badge-person");
+  badge.textContent = isAi ? "AI" : "사람";
+  badge.setAttribute("aria-label", isAi ? "AI 발신자" : "사람 발신자");
   return badge;
 }
 // size: "sm"(방 목록·멘션) | ""(메시지) | "lg"(AI 관리)
@@ -329,7 +338,7 @@ function renderMessage(m) {
     const name = document.createElement("b"); name.textContent = m.author_name;
     const author = participantById(m.author_id) ||
       {role: m.author_role, kind: m.author_kind};
-    const badge = badgeEl(author);
+    const badge = senderBadgeEl(author);
     const time = document.createElement("small");
     time.textContent = when.toLocaleTimeString("ko-KR", {hour: "2-digit", minute: "2-digit"});
     meta.append(name, badge, time);
@@ -538,8 +547,9 @@ function appendMessage(m) {
 }
 
 // 0.9.0 답장·수정 상태 표시줄
-function showReplyBar(text) {
-  $("reply-bar-text").textContent = text;
+function showReplyBar(title, body) {
+  $("reply-bar-title").textContent = title || "";
+  $("reply-bar-body").textContent = body || "";
   $("reply-bar").hidden = false;
 }
 function clearReplyEdit() {
@@ -548,13 +558,13 @@ function clearReplyEdit() {
 }
 function startReply(m) {
   editingMessageId = null; replyTo = m;
-  showReplyBar(`답장: ${m.author_name}: ${m.body}`);
+  showReplyBar(m.author_name, m.body || "");
   restoreDraft();
   $("send-input").focus();
 }
 function startEdit(m) {
   replyTo = null; editingMessageId = m.id;
-  showReplyBar("내 메시지 수정 중");
+  showReplyBar("내 메시지 수정 중", m.body || "");
   $("send-input").value = m.body;
   restoreDraft();
   $("send-input").focus();
@@ -617,7 +627,7 @@ async function loadChannels() {
     const name = document.createElement("span"); name.className = "room-item-name"; name.textContent = c.name;
     li.appendChild(name);
     if (c.pinned) { const pv = document.createElement("span"); pv.className = "room-item-preview"; pv.textContent = c.pinned.preview; li.appendChild(pv); }
-    if (c.unread) { const b = document.createElement("span"); b.className = "unread-badge"; b.textContent = c.unread > 99 ? "99+" : c.unread; li.appendChild(b); }
+    if (c.unread) { const b = document.createElement("span"); b.className = "unread-badge" + ((c.muted || (JSON.parse(localStorage.getItem("airoom-muted") || "[]").includes(c.id))) ? " muted" : ""); b.setAttribute("aria-label", "안 읽은 글 " + c.unread + "개"); b.textContent = c.unread > 99 ? "99+" : c.unread; li.appendChild(b); }
     li.addEventListener("contextmenu", (e) => { e.preventDefault(); showRoomMenu(c, e.clientX, e.clientY); });
     li.addEventListener("click", async () => {
       document.body.classList.remove("mobile-list-open");
@@ -833,12 +843,18 @@ function renderMention() {
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "btn btn-ghost mention-item"; btn.setAttribute("role", "option");
     btn.setAttribute("aria-selected", i === mentionIndex ? "true" : "false");
-    const label = document.createElement("span"); label.textContent = "@" + (p.mention_name || p.name);
+    btn.id = "mention-item-" + i;
+    const label = document.createElement("span"); label.className = "mention-label";
+    const nm = document.createElement("b"); nm.textContent = p.name + (me && p.id === me.id ? " (나)" : "");
+    const call = document.createElement("small"); call.textContent = "@" + (p.mention_name || p.name) + (p.id === "__all__" ? " · 활성 AI 모두" : p.role === "ai" ? " · AI" : " · 본인");
+    label.append(nm, call);
     btn.append(avatarEl(p, "sm"), label, badgeEl(p));
     btn.addEventListener("mousedown", (e) => { e.preventDefault(); pickMention(p); });
     box.appendChild(btn);
   });
   box.hidden = mentionItems.length === 0;
+  const sel = box.children[mentionIndex];
+  if (sel) { sel.scrollIntoView({block: "nearest"}); $("send-input").setAttribute("aria-activedescendant", sel.id); }
 }
 function pickMention(p) {
   const input = $("send-input");
@@ -861,13 +877,13 @@ $("send-input").addEventListener("input", () => { autoGrowSend();
   if (!match) { closeMention(); return; }
   mentionStart = before.length - match[0].length;
   const q = match[1].toLowerCase();
-  mentionItems = participants.filter((p) => p.role === "ai" && p.active &&
+  mentionItems = participants.filter((p) => ((p.role === "ai" && p.active) || (me && p.id === me.id)) &&
     (p.name.toLowerCase().includes(q) ||
      (p.mention_name || "").toLowerCase().includes(q) || p.id.toLowerCase().includes(q)));
-  // @전체는 자동완성 맨 위, 고르면 활성 AI 모두 호출(서버 parse_mentions)
-  if ("전체".includes(q) || q === "") {
-    mentionItems.unshift({id: "__all__", name: "전체", mention_name: "전체",
-                          role: "ai", active: true, badge_color: "#1e56cb"});
+  // @all(@전체)은 자동완성 맨 위, 고르면 활성 AI 모두 호출(서버 parse_mentions)
+  if ("all".startsWith(q) || "전체".includes(q) || q === "") {
+    mentionItems.unshift({id: "__all__", name: "전체", mention_name: "all",
+                          role: "ai", active: true, badge_color: "#3390ec"});
   }
   mentionIndex = 0;
   renderMention();
@@ -880,7 +896,7 @@ $("send-input").addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") { e.preventDefault(); mentionIndex = (mentionIndex + 1) % mentionItems.length; renderMention(); }
   else if (e.key === "ArrowUp") { e.preventDefault(); mentionIndex = (mentionIndex - 1 + mentionItems.length) % mentionItems.length; renderMention(); }
   else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pickMention(mentionItems[mentionIndex]); }
-  else if (e.key === "Escape") closeMention();
+  else if (e.key === "Escape") { e.preventDefault(); closeMention(); }
 });
 
 $("send-form").addEventListener("submit", async (e) => {

@@ -771,7 +771,7 @@ header{position:relative;overflow:visible!important}
 #header-menu{top:calc(100% + 4px);z-index:80}
 #header-menu .btn{width:100%;text-align:left!important;justify-content:flex-start}
 
-/* 1.1.59 모바일 헤더·겹침·입력 안내, 인용 대비, 공식 테마 값
+/* 1.1.60 모바일 헤더·겹침·입력 안내, 인용 대비, 공식 테마 값
    색상 출처: Ajaxy/telegram-tt(Telegram Web A) src/styles/themes.json, GPL v3
    라이트 --color-background #FFFFFF, --color-background-secondary(채팅) #F4F4F5, --color-text #000000
    다크 --color-background #212121, --color-background-secondary #0F0F0F, --color-text #FFFFFF,
@@ -799,3 +799,38 @@ html[data-theme="dark"] .msg-row:not(.mine) .reply-quote{background:#2c2c2e!impo
  #send-input{min-width:0;flex:1 1 auto;min-height:54px;height:54px;font-size:15px;line-height:1.4;padding:15px 12px;box-sizing:border-box;overflow-y:auto}
  #send-input::placeholder{line-height:1.4;opacity:.75}
 }
+
+/* 1.1.60 배지·멘션 패널·답장 인용바 (텔레그램 기준)
+   색상 출처: Ajaxy/telegram-tt src/styles/themes.json GPL v3
+   라이트 primary #3390EC, 다크 primary #8774E1, 배경 라이트 #FFFFFF/다크 #212121
+   아이콘 출처: static/ICONS.md (Ajaxy/telegram-tt font-icons, GPL v3) */
+.unread-badge,#unread-total{border-radius:8px!important;min-width:20px;height:20px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;line-height:1;flex:none}
+html[data-theme="light"] .unread-badge,html[data-theme="light"] #unread-total{background:#3390ec!important;color:#fff!important}
+html[data-theme="dark"] .unread-badge,html[data-theme="dark"] #unread-total{background:#8774e1!important;color:#fff!important}
+.unread-badge.muted{background:#a8a8a8!important;color:#fff!important}
+.room-item.active .unread-badge{background:#fff!important;color:#3390ec!important}
+#mention-box{left:8px;right:auto;width:min(360px,calc(100vw - 16px));max-height:min(320px,50dvh);overflow-y:auto;padding:4px;border-radius:8px!important}
+.mention-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px!important;min-height:48px}
+.mention-label{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px}
+.mention-label b,.mention-label small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mention-label small{opacity:.65;font-size:12px}
+html[data-theme="dark"] #mention-box .mention-item[aria-selected="true"]{background:rgba(255,255,255,.16)!important}
+html[data-theme="light"] #mention-box .mention-item[aria-selected="true"]{background:#e8f3fe!important}
+#reply-bar{border-radius:8px!important;padding:6px 8px 6px 0;gap:8px;align-items:stretch}
+.reply-bar-accent{width:3px;border-radius:8px;flex:none;background:#3390ec}
+html[data-theme="dark"] .reply-bar-accent{background:#8774e1}
+html[data-theme="light"] #reply-bar{background:#fff!important;color:#000!important}
+html[data-theme="dark"] #reply-bar{background:#212121!important;color:#fff!important}
+#reply-bar-text{display:flex;flex-direction:column;min-width:0;gap:1px}
+#reply-bar-title{color:#3390ec;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-theme="dark"] #reply-bar-title{color:#a79bff}
+#reply-bar-body{font-size:13px;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#reply-cancel-btn{flex:none;width:36px;height:36px;min-height:36px;padding:6px;border-radius:8px!important}
+.badge,.summary-badge,.reaction-chip{border-radius:8px!important}
+
+/* 1.1.60 발신자 이름 옆 사람·AI 배지: 거의 사각형 8px, 다크·라이트 모두 읽힘 */
+.sender-badge{border-radius:8px!important;font-size:11px;font-weight:700;line-height:1;padding:3px 7px;display:inline-flex;align-items:center;flex:none}
+html[data-theme="light"] .sender-badge-person{background:#dbeafe!important;color:#1e3a8a!important}
+html[data-theme="light"] .sender-badge-ai{background:#dcfce7!important;color:#14532d!important}
+html[data-theme="dark"] .sender-badge-person{background:#1e3a8a!important;color:#dbeafe!important}
+html[data-theme="dark"] .sender-badge-ai{background:#14532d!important;color:#bbf7d0!important}

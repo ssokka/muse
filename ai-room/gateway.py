@@ -45,7 +45,7 @@ def parse_mentions(body, participants):
     body = body or ""
     ai = [p for p in participants.values()
           if p.get("role") == "ai" and p.get("active", True)]
-    if "@전체" in body:  # 활성 AI 모두 호출
+    if "@전체" in body or "@all" in body:  # 활성 AI 모두 호출
         return [p["id"] for p in ai]
     found = []
     def tokens(p):

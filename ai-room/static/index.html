@@ -158,9 +158,10 @@
     <div id="command-box" hidden></div>
     <div id="mention-box" hidden role="listbox" aria-label="@멘션 자동완성"></div>
     <div id="reply-bar" hidden>
-      <span id="reply-bar-text"></span>
-      <!-- 버튼: 답장·수정 표시 오른쪽 '취소', 답장/수정 상태를 풀고 일반 입력으로 돌아간다 -->
-      <button id="reply-cancel-btn" type="button" class="btn btn-secondary">취소</button>
+      <span class="reply-bar-accent" aria-hidden="true"></span>
+      <span id="reply-bar-text"><b id="reply-bar-title"></b><span id="reply-bar-body"></span></span>
+      <!-- 버튼: 답장·수정 표시 오른쪽 닫기 아이콘, 답장/수정 상태를 풀고 일반 입력으로 돌아간다 -->
+      <button id="reply-cancel-btn" type="button" class="btn btn-ghost" aria-label="답장 취소" title="답장 취소"><img class="tg-icon" src="/static/tg-close.svg" alt=""></button>
     </div>
     <div id="attach-chips" hidden></div>
     <span id="draft-saved" hidden>초안 저장됨</span>
