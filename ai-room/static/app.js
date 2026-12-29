@@ -6,7 +6,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.54"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.56"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -620,6 +620,7 @@ async function loadChannels() {
     if (c.unread) { const b = document.createElement("span"); b.className = "unread-badge"; b.textContent = c.unread > 99 ? "99+" : c.unread; li.appendChild(b); }
     li.addEventListener("contextmenu", (e) => { e.preventDefault(); showRoomMenu(c, e.clientX, e.clientY); });
     li.addEventListener("click", async () => {
+      document.body.classList.remove("mobile-list-open");
       if (c.id === currentChannelId) return;
       saveDraft(); currentChannelId = c.id; resetMessages(); await loadChannels(); restoreDraft(); await poll();
     });
@@ -745,7 +746,7 @@ $("search-btn-mobile").addEventListener("click", () => {
   $("search-input").value = $("search-input-mobile").value;
   $("search-btn").click();
 });
-$("back-btn").addEventListener("click", () => history.back());
+$("back-btn").addEventListener("click", () => { if (window.innerWidth<=768) document.body.classList.add("mobile-list-open"); else history.back(); });
 $("no-room-create").addEventListener("click", () => $("channel-add-btn").click());
 $("channel-rename-btn").addEventListener("click", async () => {
   if (!currentChannelId) return;
@@ -1564,7 +1565,7 @@ function showImageLarge(att) {
 
 $("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());
 
-// 1.1.54 참여자 패널·테마
+// 1.1.55 참여자 패널·테마
 $("participants-btn")?.addEventListener("click", () => {
   const head = document.querySelector(".participants-head");
   const body = document.querySelector(".participants-body");
@@ -1626,7 +1627,7 @@ $("room-search")?.addEventListener("input", (e) => {
     li.hidden = q && !li.textContent.includes(q);
 });
 
-// 1.1.54 봇 명령 팝업
+// 1.1.55 봇 명령 팝업
 $("send-input").addEventListener("input", () => {
   const box=$("command-box"), v=$("send-input").value;
   if (!v.startsWith("/")) { box.hidden=true; return; }
@@ -1641,13 +1642,13 @@ $("send-input").addEventListener("input", () => {
   box.hidden=!box.children.length;
 });
 
-// 1.1.54 폴더
+// 1.1.55 폴더
 $("folder-btn").addEventListener("click",()=>{ $("folder-panel").hidden=false; $("room-list").hidden=true; });
 $("folder-back").addEventListener("click",()=>{ $("folder-panel").hidden=true; $("room-list").hidden=false; });
 $("folder-new").addEventListener("click",()=>{ $("folder-panel").hidden=true; $("folder-create").hidden=false; });
 $("folder-create-back").addEventListener("click",()=>{ $("folder-create").hidden=true; $("folder-panel").hidden=false; });
 
-// 1.1.54 저장한 메시지
+// 1.1.55 저장한 메시지
 $("saved-row")?.addEventListener("click", () => {
   const saved = JSON.parse(localStorage.getItem("airoom-saved") || "[]");
   $("saved-count").textContent = `글 ${saved.length}개`;
@@ -1659,7 +1660,7 @@ $("saved-row")?.addEventListener("click", () => {
   }
 });
 
-// 1.1.54 이모지 패널
+// 1.1.55 이모지 패널
 $("emoji-btn")?.addEventListener("click", () => {
   const panel = $("emoji-panel"); panel.hidden = !panel.hidden;
   if (!panel.hidden && !$("emoji-grid").children.length) {
@@ -1673,7 +1674,7 @@ $("emoji-btn")?.addEventListener("click", () => {
 
 $("emoji-clear")?.addEventListener("click",()=>{const i=$("send-input");i.value=[...i.value].slice(0,-1).join("");});
 
-// 1.1.54 연락처
+// 1.1.55 연락처
 $("contacts-row")?.addEventListener("click",()=>{for(const s of ["room-list","saved-row","contacts-row","room-search","folder-tabs"]) $(s).hidden=true;document.querySelector(".room-list-head").hidden=true;$("contacts-panel").hidden=false;document.body.classList.add("contacts-open");});
 $("contacts-back")?.addEventListener("click",()=>{document.body.classList.remove("contacts-open");$("contacts-panel").hidden=true;for(const s of ["room-list","saved-row","contacts-row","room-search"]) $(s).hidden=false;document.querySelector(".room-list-head").hidden=false;});
 $("contacts-add")?.addEventListener("click",()=>$("contact-dialog").showModal());

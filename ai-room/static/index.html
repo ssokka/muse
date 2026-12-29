@@ -70,7 +70,7 @@
   <aside id="side" aria-label="방 목록과 참여자">
     <div class="panel-head room-list-head">
       <h2>방</h2>
-      <button id="folder-btn" type="button" class="btn btn-ghost" aria-label="폴더"><img class="tg-icon" src="/static/tg-folder.svg" alt="폴더"></button><button id="room-add-btn" type="button" class="btn btn-ghost" aria-label="방 추가" title="방 추가"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></button>
+      <button id="folder-btn" type="button" class="btn btn-ghost" aria-label="폴더"><img class="tg-icon" src="/static/tg-folder.svg" alt="폴더"></button><button id="room-add-btn" type="button" class="btn btn-ghost" aria-label="방 추가" title="방 추가"><img class="tg-icon" src="/static/tg-add.svg" alt=""></button>
     </div>
     <input id="room-search" placeholder="검색" aria-label="방 검색" class="field">
     <div id="saved-row" class="folder-row" role="button" tabindex="0"><span><img class="tg-icon" src="/static/tg-bookmark.svg" alt="저장한 메시지"></span><span><b>저장한 메시지</b><br><small id="saved-count">글 0개</small></span></div><div id="contacts-row" class="folder-row" role="button" tabindex="0"><span><img class="tg-icon" src="/static/tg-user.svg" alt="연락처"></span><span><b>연락처</b></span></div>
@@ -78,7 +78,7 @@
       <div class="folder-head"><button id="contacts-back" type="button" class="btn btn-ghost" aria-label="뒤로"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="뒤로"></button><h2>연락처</h2></div>
       <input id="contacts-search" class="field" placeholder="검색">
       <div class="folder-row"><span class="avatar">주</span><span><b>주인</b><br><small style="color:#3390ec">온라인</small></span></div>
-      <button id="contacts-add" type="button" class="btn btn-primary contacts-add" aria-label="연락처 추가"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></button>
+      <button id="contacts-add" type="button" class="btn btn-primary contacts-add" aria-label="연락처 추가"><img class="tg-icon" src="/static/tg-add.svg" alt=""></button>
     </div>
     <dialog id="contact-dialog" class="modal"><div class="folder-head"><button id="contact-close" type="button" class="btn btn-ghost" aria-label="닫기"><img class="tg-icon" src="/static/tg-close.svg" alt="닫기"></button><h2>새 연락처</h2></div>
       <label>이름 <input id="contact-name" class="field"></label>
@@ -91,10 +91,10 @@
       <p class="folder-desc">대화 정리·공유</p><h3>폴더</h3>
       <div class="folder-row"><span><img class="tg-icon" src="/static/tg-folder.svg" alt="폴더"></span><span><b>모든 대화</b><br><small>방 수</small></span></div>
       <h3>추천 폴더</h3>
-      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-user.svg" alt="연락처"></span><span><b>개인</b><br><small>개인 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></span></div>
-      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-users.svg" alt="참여자"></span><span><b>그룹</b><br><small>그룹 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></span></div>
-      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-channel.svg" alt="채널"></span><span><b>채널</b><br><small>채널 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></span></div>
-      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-unread.svg" alt="안 읽음"></span><span><b>안 읽음</b><br><small>안 읽은 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></span></div>
+      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-user.svg" alt="연락처"></span><span><b>개인</b><br><small>개인 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt=""></span></div>
+      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-users.svg" alt="참여자"></span><span><b>그룹</b><br><small>그룹 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt=""></span></div>
+      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-channel.svg" alt="채널"></span><span><b>채널</b><br><small>채널 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt=""></span></div>
+      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-unread.svg" alt="안 읽음"></span><span><b>안 읽음</b><br><small>안 읽은 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt=""></span></div>
       <button id="folder-new" type="button" class="btn btn-primary folder-new">새 폴더 만들기</button>
     </div>
     <div id="folder-create" hidden>
@@ -190,7 +190,7 @@
     <p id="secret-warning" role="alert"></p>
     <ul id="admin-list"></ul>
 
-    <h3><img class="tg-icon" src="/static/tg-add.svg" alt="추가"> AI 추가</h3>
+    <h3><img class="tg-icon" src="/static/tg-add.svg" alt=""> AI 추가</h3>
     <p class="dialog-desc">연결 방식 선택. 입력칸 자동 변경</p>
     <div class="add-kind-cards">
       <!-- 버튼: AI 추가 'API형 AI 추가', 키를 붙여넣어 직접 연결하는 입력칸을 연다 -->
@@ -383,7 +383,7 @@
   <label>이름 <input id="template-name" class="field"></label>
   <label>내용 <textarea id="template-body" rows="4" class="field" placeholder="{주제}처럼 빈칸을 넣을 수 있어요"></textarea></label>
   <!-- 버튼: 템플릿 창 '템플릿 저장', 이름과 내용을 내 템플릿으로 저장한다 -->
-  <button id="template-save" type="button" class="btn btn-primary modal-save"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"> 새 템플릿</button>
+  <button id="template-save" type="button" class="btn btn-primary modal-save"><img class="tg-icon" src="/static/tg-add.svg" alt=""> 새 템플릿</button>
 </dialog>
 <dialog id="reask-dialog" class="modal" aria-label="다른 AI 재질문">
   <h2>다른 AI 재질문</h2>

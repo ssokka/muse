@@ -676,5 +676,38 @@ html[data-theme="light"] small,html[data-theme="light"] .msg-meta small{color:#7
  body.contacts-open #side{display:block!important;width:100%;max-height:none;height:100dvh}
 }
 
-/* 1.1.54 문자 기호 아이콘 교체 */
+/* 1.1.55 문자 기호 아이콘 교체 */
 .contacts-add .tg-icon,#template-save .tg-icon{filter:invert(1)!important}
+
+/* 1.1.55 반려 보완 */
+html[data-theme="light"] .reply-quote{background:#e8f3d8!important;color:#1c1e28!important}
+html[data-theme="light"] .msg-row:not(.mine) .reply-quote{background:#f0f0f0!important;color:#1c1e28!important}
+html[data-theme="dark"] .reply-quote{background:rgba(255,255,255,.14)!important;color:#ffffff!important}
+html[data-theme="dark"] #messages{background:#0e1621!important}
+#room-add-btn .tg-icon,#contacts-add .tg-icon{width:24px;height:24px;display:block}
+#room-add-btn{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px}
+@media(max-width:768px){
+ #side{display:none!important}
+ body.mobile-list-open #side,body.contacts-open #side{display:block!important;width:100%;height:100dvh;max-height:none;overflow:auto}
+ body.mobile-list-open #messages,body.mobile-list-open #send-form,body.mobile-list-open #typing,body.mobile-list-open header{display:none!important}
+ #participants-btn{display:none!important}
+ #header-main{gap:4px;flex-wrap:nowrap}
+ #header-avatar{width:32px;height:32px;flex:0 0 32px}
+ #room-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #header-main .btn-ghost{padding:6px;min-width:36px;flex:0 0 auto}
+ #send-input{min-height:54px;height:54px;font-size:15px;padding:11px 12px;line-height:1.35;box-sizing:border-box}
+ #send-form{align-items:center;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+}
+
+/* 1.1.56 참석자 행·스크롤바 */
+html[data-theme="light"] #participants li,html[data-theme="light"] #contacts-panel .folder-row,html[data-theme="light"] .contact-row{background:#f4f4f5!important;color:#000000!important}
+html[data-theme="light"] #participants li .participant-name,html[data-theme="light"] #contacts-panel .folder-row b{color:#000000!important}
+html[data-theme="dark"] #participants li,html[data-theme="dark"] #contacts-panel .folder-row,html[data-theme="dark"] .contact-row{background:#2c2c2e!important;color:#ffffff!important}
+html[data-theme="dark"] #participants li .participant-name,html[data-theme="dark"] #contacts-panel .folder-row b{color:#ffffff!important}
+*{scrollbar-width:thin!important;scrollbar-color:rgba(128,128,128,.5) transparent!important}
+::-webkit-scrollbar{width:6px!important;height:6px!important}
+::-webkit-scrollbar-track{background:transparent!important}
+::-webkit-scrollbar-thumb{background:rgba(128,128,128,.5)!important;border-radius:8px!important;border:none!important}
+::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,.7)!important}
+html[data-theme="light"] .panel-divider{background:#e4e4e7!important;color:#707579!important}
+html[data-theme="dark"] .panel-divider{background:#2c2c2e!important;color:#aaaaaa!important}
