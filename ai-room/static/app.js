@@ -6,7 +6,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.68"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.69"; // 지금 화면 버전(새 버전 감지 기준)
 
 // 1.1.67 PWA 안내: 닫으면 저장해 다시 띄우지 않고, 그냥 두면 자동으로 사라진다.
 if (!localStorage.getItem("ai-room-pwa-hint-dismissed")) {
@@ -1725,7 +1725,7 @@ function emojiMatches(name, cat) {
   return !q || name.includes(q);
 }
 function insertAtCursor(text) {
-  const input = $("send-input");
+  const input = !$("full-editor").hidden ? $("editor-input") : $("send-input");
   const start = input.selectionStart ?? input.value.length;
   const end = input.selectionEnd ?? input.value.length;
   input.value = input.value.slice(0, start) + text + input.value.slice(end);
@@ -2167,3 +2167,54 @@ document.addEventListener("keydown", (e) => {
 });
 document.body.appendChild($("contact-dialog")); // 모바일에서 왼쪽 열이 숨겨져도 모달 표시
 updateComposerButtons();
+
+// 1.1.69 전체 편집기: 열기 버튼(입력칸 오른쪽 위, 가려짐 없음)·큰 카드·도구 줄·접기·임시 글 지우기
+function openFullEditor() {
+  $("editor-input").value = $("send-input").value;
+  $("full-editor").hidden = false;
+  $("editor-open-btn").setAttribute("aria-expanded", "true");
+  $("editor-input").focus();
+}
+function closeFullEditor() {
+  $("send-input").value = $("editor-input").value;
+  $("full-editor").hidden = true;
+  $("editor-open-btn").setAttribute("aria-expanded", "false");
+  autoGrowSend(); saveDraft();
+  $("send-input").focus();
+}
+function editorInsert(text) {
+  const el = $("editor-input");
+  const s = el.selectionStart ?? el.value.length, e = el.selectionEnd ?? el.value.length;
+  el.value = el.value.slice(0, s) + text + el.value.slice(e);
+  el.focus(); el.setSelectionRange(s + text.length, s + text.length);
+}
+$("editor-open-btn")?.addEventListener("click", openFullEditor);
+$("editor-collapse")?.addEventListener("click", closeFullEditor);
+$("editor-clear")?.addEventListener("click", () => { $("editor-input").value = ""; $("editor-input").focus(); });
+$("editor-undo")?.addEventListener("click", () => { $("editor-input").focus(); document.execCommand("undo"); });
+$("editor-redo")?.addEventListener("click", () => { $("editor-input").focus(); document.execCommand("redo"); });
+$("editor-send")?.addEventListener("click", () => {
+  $("send-input").value = $("editor-input").value;
+  $("full-editor").hidden = true;
+  $("editor-open-btn").setAttribute("aria-expanded", "false");
+  $("editor-input").value = "";
+  updateComposerButtons();
+  $("send-form").requestSubmit();
+});
+document.querySelectorAll("[data-editor-tool]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const tool = btn.dataset.editorTool;
+    if (tool === "attach") $("attach-input").click();
+    else if (tool === "ai") editorInsert("@");
+    else if (tool === "plus") editorInsert("\n+ ");
+    else if (tool === "list") editorInsert("\n- ");
+    else if (tool === "table") editorInsert("\n| 제목 | 내용 |\n| --- | --- |\n|  |  |\n");
+    else if (tool === "link") editorInsert("[제목](주소)");
+    else if (tool === "code") editorInsert("\n```\n\n```\n");
+    else if (tool === "formula") editorInsert("$$수식$$");
+    else if (tool === "emoji") $("emoji-btn").click();
+  });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("full-editor").hidden && $("emoji-panel").hidden) closeFullEditor();
+});

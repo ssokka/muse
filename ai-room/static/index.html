@@ -233,11 +233,31 @@
     <button id="attach-btn" type="button" class="btn btn-ghost" aria-label="파일 첨부" title="파일 첨부"><img class="tg-icon" src="/static/tg-attach.svg" alt="첨부"></button>
     <input id="attach-input" type="file" multiple hidden class="field"
            accept=".png,.jpg,.jpeg,.gif,.webp,.txt,.md,.csv,.json,.log,.pdf,.zip,.docx,.xlsx,.pptx,.mp3,.wav,.mp4">
-    <textarea id="send-input" rows="1" placeholder="@멘션으로 AI를 불러 보세요" autocomplete="off"
-           aria-label="메시지 입력" class="field"></textarea>
+    <span id="composer-input-wrap"><textarea id="send-input" rows="1" placeholder="@멘션으로 AI를 불러 보세요" autocomplete="off"
+           aria-label="메시지 입력" class="field"></textarea><button id="editor-open-btn" type="button" class="btn btn-ghost" aria-label="전체 편집기 열기" title="전체 편집기 열기" aria-expanded="false" aria-controls="full-editor"><img class="tg-icon" src="/static/tg-edit.svg" alt=""></button></span>
     <!-- 버튼: 하단 입력창 오른쪽 '보내기', 입력 내용이 있을 때 눌러 전송 -->
     <button id="emoji-btn" type="button" class="btn btn-ghost" aria-label="이모지" aria-expanded="false" aria-controls="emoji-panel" title="이모지"><img class="tg-icon" src="/static/tg-smile.svg" alt="이모지"></button><button id="mic-btn" type="button" class="btn btn-ghost" aria-label="음성"><img class="tg-icon" src="/static/tg-microphone.svg" alt="음성"></button><button id="send-btn" type="submit" class="btn btn-primary" aria-label="보내기"><img class="tg-icon" src="/static/tg-send.svg" alt="보내기"></button>
   </form>
+  <section id="full-editor" hidden role="dialog" aria-modal="false" aria-label="전체 편집기">
+    <span id="full-editor-head">
+      <span class="full-editor-head-left"><button id="editor-undo" type="button" class="btn btn-ghost">실행 취소</button><button id="editor-redo" type="button" class="btn btn-ghost">다시 실행</button></span>
+      <span id="full-editor-guide">메시지 안내</span>
+      <span class="full-editor-head-right"><button id="editor-clear" type="button" class="btn btn-ghost">지우기</button><button id="editor-collapse" type="button" class="btn btn-ghost" aria-label="접기"><img class="tg-icon" src="/static/tg-down.svg" alt="">접기</button></span>
+    </span>
+    <textarea id="editor-input" class="field" aria-label="전체 편집기 입력" placeholder="메시지를 입력하세요"></textarea>
+    <span id="full-editor-tools" role="toolbar" aria-label="편집기 도구 줄">
+      <button type="button" class="btn btn-ghost editor-tool" data-editor-tool="attach" aria-label="첨부"><img class="tg-icon" src="/static/tg-attach.svg" alt=""><span>첨부</span></button>
+      <button type="button" class="btn btn-ghost editor-tool" data-editor-tool="ai" aria-label="인공지능"><img class="tg-icon" src="/static/tg-topic-new.svg" alt=""><span>인공지능</span></button>
+      <button type="button" class="btn btn-ghost editor-tool" data-editor-tool="plus" aria-label="더하기"><img class="tg-icon" src="/static/tg-add.svg" alt=""><span>더하기</span></button>
+      <button type="button" class="btn btn-ghost editor-tool" data-editor-tool="list" aria-label="목록"><img class="tg-icon" src="/static/tg-bookmark.svg" alt=""><span>목록</span></button>
+      <button type="button" class="btn btn-ghost editor-tool" data-editor-tool="table" aria-label="표"><img class="tg-icon" src="/static/tg-folder.svg" alt=""><span>표</span></button>
+      <button type="button" class="btn btn-ghost editor-tool" data-editor-tool="link" aria-label="링크"><img class="tg-icon" src="/static/tg-pin.svg" alt=""><span>링크</span></button>
+      <button type="button" class="btn btn-ghost editor-tool" data-editor-tool="code" aria-label="코드"><img class="tg-icon" src="/static/tg-edit.svg" alt=""><span>코드</span></button>
+      <button type="button" class="btn btn-ghost editor-tool" data-editor-tool="formula" aria-label="수식"><img class="tg-icon" src="/static/tg-eye.svg" alt=""><span>수식</span></button>
+      <button type="button" class="btn btn-ghost editor-tool" data-editor-tool="emoji" aria-label="이모지"><img class="tg-icon" src="/static/tg-smile.svg" alt=""><span>이모지</span></button>
+      <button type="button" class="btn btn-primary editor-tool" id="editor-send" aria-label="보내기"><img class="tg-icon" src="/static/tg-send.svg" alt=""><span>보내기</span></button>
+    </span>
+  </section>
   <div id="emoji-panel" hidden role="dialog" aria-label="이모지·스티커·GIF">
     <div class="emoji-cats" role="tablist" aria-label="이모지 분류">
       <button type="button" class="btn btn-ghost emoji-cat" data-cat="all" aria-selected="true">전체</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="face" aria-selected="false">얼굴</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="hand" aria-selected="false">손</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="heart" aria-selected="false">마음</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="nature" aria-selected="false">자연</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="food" aria-selected="false">음식</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="object" aria-selected="false">사물</button><button type="button" class="btn btn-ghost emoji-cat" data-cat="symbol" aria-selected="false">기호</button>
