@@ -6,7 +6,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.57"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.58"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1619,6 +1619,9 @@ function showRoomMenu(c, x, y) {
     b.addEventListener("click", async () => { menu.hidden = true; await fn(); });
     menu.appendChild(b);
   }
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
+  menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
 }
 document.addEventListener("click", (e) => { if (!$("room-menu")?.contains(e.target)) $("room-menu").hidden = true; });
 $("room-search")?.addEventListener("input", (e) => {
