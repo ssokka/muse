@@ -604,3 +604,7 @@ dialog,.modal{border-radius:12px!important}
 #emoji-grid{grid-template-columns:repeat(9,1fr)}
 #emoji-panel{position:relative;margin-left:auto;margin-right:16px;width:min(420px,92vw)}
 .emoji-cats{font-size:20px;letter-spacing:8px;padding:6px}
+
+/* 1.1.50 반려 보완 */
+.saved-card{background:transparent;color:inherit}
+@media (max-width:700px){#send-form{position:fixed;left:8px;right:8px;bottom:8px;z-index:30}}

@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.49"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.50"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1563,7 +1563,7 @@ function showImageLarge(att) {
 
 $("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());
 
-// 1.1.49 참여자 패널·테마
+// 1.1.50 참여자 패널·테마
 $("participants-btn")?.addEventListener("click", () => {
   const head = document.querySelector(".participants-head");
   const body = document.querySelector(".participants-body");
@@ -1625,7 +1625,7 @@ $("room-search")?.addEventListener("input", (e) => {
     li.hidden = q && !li.textContent.includes(q);
 });
 
-// 1.1.49 봇 명령 팝업
+// 1.1.50 봇 명령 팝업
 $("send-input").addEventListener("input", () => {
   const box=$("command-box"), v=$("send-input").value;
   if (!v.startsWith("/")) { box.hidden=true; return; }
@@ -1640,24 +1640,25 @@ $("send-input").addEventListener("input", () => {
   box.hidden=!box.children.length;
 });
 
-// 1.1.49 폴더
+// 1.1.50 폴더
 $("folder-btn").addEventListener("click",()=>{ $("folder-panel").hidden=false; $("room-list").hidden=true; });
 $("folder-back").addEventListener("click",()=>{ $("folder-panel").hidden=true; $("room-list").hidden=false; });
 $("folder-new").addEventListener("click",()=>{ $("folder-panel").hidden=true; $("folder-create").hidden=false; });
 $("folder-create-back").addEventListener("click",()=>{ $("folder-create").hidden=true; $("folder-panel").hidden=false; });
 
-// 1.1.49 저장한 메시지
+// 1.1.50 저장한 메시지
 $("saved-row")?.addEventListener("click", () => {
   const saved = JSON.parse(localStorage.getItem("airoom-saved") || "[]");
   $("saved-count").textContent = `글 ${saved.length}개`;
   $("saved-empty").hidden = saved.length > 0;
   if (saved.length) {
-    $("messages").innerHTML = saved.map((x) => `<div class="msg own"><div class="bubble"><small>전달됨 · ${x.from}</small><p></p></div></div>`).join("");
+    $("messages").innerHTML = saved.map((x) => `<div class="msg own"><div class="bubble"><small>전달됨 · ${x.from}</small><p></p><button type="button" class="btn btn-ghost saved-del">삭제</button></div></div>`).join("");
+    [...$("messages").querySelectorAll(".saved-del")].forEach((b,i)=>b.addEventListener("click",async()=>{ if(await floatingConfirm("메시지 삭제","이 메시지를 삭제할까요?","삭제")){ const sv=JSON.parse(localStorage.getItem("airoom-saved")||"[]"); sv.splice(i,1); localStorage.setItem("airoom-saved",JSON.stringify(sv)); $("saved-row").click(); } }));
     [...$("messages").querySelectorAll("p")].forEach((el,i)=>{ el.textContent = saved[i].body; });
   }
 });
 
-// 1.1.49 이모지 패널
+// 1.1.50 이모지 패널
 $("emoji-btn")?.addEventListener("click", () => {
   const panel = $("emoji-panel"); panel.hidden = !panel.hidden;
   if (!panel.hidden && !$("emoji-grid").children.length) {
