@@ -18,4 +18,7 @@ class Test1167(unittest.TestCase):
  def test_contact(self):
   self.assertIn('contact-head',HTML); self.assertIn('contact-country',HTML)
   for m in ('#contact-close{width:32px;height:32px','#contact-dialog .field{width:100%;min-width:0;height:44px','#contact-country{flex:0 0 88px','#contact-cancel,#contact-save{height:44px','overflow-x:hidden'): self.assertIn(m,CSS)
+ def test_no_duplicate_composer_defs_1168(self):
+  self.assertEqual(JS.count('function updateComposerButtons()'),1)
+  self.assertEqual(JS.count('function autoGrowSend()'),1)
 if __name__=='__main__': unittest.main()

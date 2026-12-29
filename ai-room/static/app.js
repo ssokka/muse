@@ -6,7 +6,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.67"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.68"; // 지금 화면 버전(새 버전 감지 기준)
 
 // 1.1.67 PWA 안내: 닫으면 저장해 다시 띄우지 않고, 그냥 두면 자동으로 사라진다.
 if (!localStorage.getItem("ai-room-pwa-hint-dismissed")) {
@@ -887,17 +887,6 @@ function pickMention(p) {
   const pos = mentionStart + call.length + 2;
   closeMention();
   input.focus(); input.setSelectionRange(pos, pos);
-}
-function updateComposerButtons() {
-  const hasText = !!$("send-input").value.trim() || pendingAttachments.length > 0;
-  $("mic-btn").hidden = hasText;
-  $("send-btn").hidden = !hasText;
-}
-function autoGrowSend() {
-  updateComposerButtons();
-  const el = $("send-input");
-  el.style.height = "auto";
-  el.style.height = Math.min(el.scrollHeight, 120) + "px";
 }
 $("send-input").addEventListener("input", () => { autoGrowSend();
   const input = $("send-input");
