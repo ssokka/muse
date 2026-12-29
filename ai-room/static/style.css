@@ -560,3 +560,14 @@ dialog,.modal{border-radius:12px!important}
 .bot-btn-wide{grid-column:1/-1}
 #mic-btn{background:#3390ec;color:#fff;width:44px;height:44px;flex:0 0 44px}
 #emoji-btn{width:40px;height:44px;flex:0 0 40px}
+
+/* 1.1.41 주제 꺼짐 */
+.topic-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0}
+#topic-toggle{width:44px;height:24px;accent-color:#3390ec}
+
+/* 1.1.42 주제 토글 모양 */
+#topic-toggle{appearance:none;-webkit-appearance:none;width:48px;height:28px;background:#888;border-radius:999px!important;position:relative;cursor:pointer;flex:0 0 48px;margin-left:auto}
+#topic-toggle::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;background:#fff;border-radius:999px;transition:left .15s}
+#topic-toggle:checked{background:#3390ec}
+#topic-toggle:checked::after{left:23px}
+.topic-row{display:flex!important;width:100%;box-sizing:border-box;justify-content:space-between!important}

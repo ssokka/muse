@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.40"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.42"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -1540,7 +1540,7 @@ function showImageLarge(att) {
 
 $("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());
 
-// 1.1.40 참여자 패널·테마
+// 1.1.42 참여자 패널·테마
 $("participants-btn")?.addEventListener("click", () => {
   const head = document.querySelector(".participants-head");
   const body = document.querySelector(".participants-body");
@@ -1595,7 +1595,7 @@ $("room-search")?.addEventListener("input", (e) => {
     li.hidden = q && !li.textContent.includes(q);
 });
 
-// 1.1.40 봇 명령 팝업
+// 1.1.42 봇 명령 팝업
 $("send-input").addEventListener("input", () => {
   const box=$("command-box"), v=$("send-input").value;
   if (!v.startsWith("/")) { box.hidden=true; return; }
