@@ -770,3 +770,32 @@ header{position:relative;overflow:visible!important}
 #header-main{overflow:visible!important}
 #header-menu{top:calc(100% + 4px);z-index:80}
 #header-menu .btn{width:100%;text-align:left!important;justify-content:flex-start}
+
+/* 1.1.59 모바일 헤더·겹침·입력 안내, 인용 대비, 공식 테마 값
+   색상 출처: Ajaxy/telegram-tt(Telegram Web A) src/styles/themes.json, GPL v3
+   라이트 --color-background #FFFFFF, --color-background-secondary(채팅) #F4F4F5, --color-text #000000
+   다크 --color-background #212121, --color-background-secondary #0F0F0F, --color-text #FFFFFF,
+     채팅 배경은 텔레그램 다크 #0e1621(1.1.55 주인 화면 지적 반영 유지)
+   아이콘 출처: static/ICONS.md (Ajaxy/telegram-tt font-icons, GPL v3) */
+html[data-theme="dark"] #messages{background:#0e1621!important;color:#ffffff!important}
+html[data-theme="light"] #messages{background:#F4F4F5!important;color:#000000!important}
+html[data-theme="light"] .reply-quote,html[data-theme="light"] .msg-row.mine .reply-quote{background:#d9ecc2!important;color:#1c1e28!important;border-left-color:#5fae3f}
+html[data-theme="light"] .msg-row:not(.mine) .reply-quote{background:#eceef0!important;color:#1c1e28!important;border-left-color:#3390ec}
+html[data-theme="dark"] .reply-quote,html[data-theme="dark"] .msg-row.mine .reply-quote{background:rgba(255,255,255,.18)!important;color:#ffffff!important;border-left-color:#a79bff}
+html[data-theme="dark"] .msg-row:not(.mine) .reply-quote{background:#2c2c2e!important;color:#ffffff!important;border-left-color:#8774e1}
+.reply-quote{border-radius:8px!important}
+@media(max-width:768px){
+ #room{grid-template-columns:1fr!important;max-width:100vw;overflow-x:hidden}
+ header{max-width:100vw;box-sizing:border-box}
+ #header-main{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;max-width:100vw;box-sizing:border-box;padding:0 4px;overflow:hidden}
+ #header-avatar{width:32px;height:32px;flex:0 0 32px}
+ #room-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #header-main .btn-ghost,#back-btn,#search-toggle-btn,#theme-btn,#menu-btn{flex:0 0 36px;width:36px;min-width:36px;height:36px;padding:6px;box-sizing:border-box}
+ #participants-btn,#conn,#app-version,#search-input,#search-btn{display:none!important}
+ #side{display:none!important}
+ body.mobile-list-open #side,body.contacts-open #side{display:block!important;width:100%;height:100dvh;max-height:none;overflow:auto}
+ body.mobile-list-open header,body.mobile-list-open #messages,body.mobile-list-open #send-form,body.mobile-list-open #typing,body.mobile-list-open #pin-bar{display:none!important}
+ #send-form{box-sizing:border-box;max-width:calc(100vw - 16px)}
+ #send-input{min-width:0;flex:1 1 auto;min-height:54px;height:54px;font-size:15px;line-height:1.4;padding:15px 12px;box-sizing:border-box;overflow-y:auto}
+ #send-input::placeholder{line-height:1.4;opacity:.75}
+}
