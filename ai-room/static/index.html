@@ -318,11 +318,14 @@
 
 <!-- 검색 결과 창: 결과 글을 누르면 창이 닫힌다 -->
 <dialog id="search-dialog" class="modal" aria-label="검색 결과">
-  <h2>검색 결과</h2>
+  <div class="search-head"><h2>검색 결과</h2>
+  <button id="search-close" type="button" class="btn btn-ghost" aria-label="닫기">×</button></div>
+  <div class="search-row-modal">
+    <input id="search-input-modal" placeholder="메시지 검색" aria-label="메시지 검색" class="field">
+    <button id="search-btn-modal" type="button" class="btn btn-secondary">검색</button>
+  </div>
   <ul id="search-results"></ul>
-  <p id="search-empty" hidden>찾은 메시지가 없어요.</p>
-  <!-- 버튼: 검색 결과 창 아래 '닫기', 창만 닫는다 -->
-  <button id="search-close" type="button" class="btn btn-secondary modal-cancel">닫기</button>
+  <p id="search-empty" hidden>검색 결과가 없어요</p>
 </dialog>
 
 <p id="offline-queue-state" role="status" hidden></p>

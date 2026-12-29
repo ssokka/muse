@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.17"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.18"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -925,14 +925,34 @@ async function runSearch() {
     const data = await api(`/api/search?q=${encodeURIComponent(q)}${cid}`);
     const ul = $("search-results");
     ul.innerHTML = "";
+    $("search-input-modal").value = q;
+    const roomName = (channels.find((c) => c.id === currentChannelId) || {}).name || "";
     for (const m of data.results) {
       const li = document.createElement("li");
       li.className = "search-result";
-      li.textContent = `${m.author_name}: ${m.body}`;
+      const head = document.createElement("div"); head.className = "search-result-head";
+      head.textContent = `${roomName} · ${m.author_name} · ${new Date(m.ts * 1000).toLocaleString("ko-KR")}`;
+      const body = document.createElement("div"); body.className = "search-result-body";
+      const idx = m.body.indexOf(q);
+      if (idx >= 0) {
+        body.append(document.createTextNode(m.body.slice(0, idx)));
+        const mark = document.createElement("mark"); mark.textContent = q; body.appendChild(mark);
+        body.append(document.createTextNode(m.body.slice(idx + q.length)));
+      } else body.textContent = m.body;
+      li.append(head, body);
+      li.addEventListener("click", async () => {
+        $("search-dialog").close();
+        if (m.channel_id && m.channel_id !== currentChannelId) {
+          saveDraft(); currentChannelId = m.channel_id; resetMessages(); await loadChannels(); restoreDraft(); await poll();
+        }
+        const el = document.querySelector(`[data-message-id="${m.id}"]`);
+        if (el) { el.scrollIntoView({block: "center"}); el.classList.add("pin-highlight");
+          setTimeout(() => el.classList.remove("pin-highlight"), 2000); }
+      });
       ul.appendChild(li);
     }
     $("search-empty").hidden = data.results.length > 0;
-    $("search-dialog").showModal();
+    if (!$("search-dialog").open) $("search-dialog").showModal();
   } catch (err) { await floatingAlert("검색하지 못했어요", err.message); }
 }
 $("search-btn").addEventListener("click", runSearch);
@@ -1429,3 +1449,5 @@ $("participants-toggle").addEventListener("click", () => {
   body.hidden = !body.hidden;
   $("participants-toggle").textContent = body.hidden ? "▸" : "▾";
 });
+
+$("search-btn-modal").addEventListener("click", () => { $("search-input").value = $("search-input-modal").value; runSearch(); });
