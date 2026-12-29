@@ -1,11 +1,12 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const imgIcon=(n,a)=>`<img class="tg-icon" src="/static/tg-${n}.svg" alt="${a}">`;
 let me = null, lastId = 0, stopped = false;
 let participants = [], allParticipants = [], lastDateKey = ""; // participants=이 방, all=전체
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.50"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.54"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -357,7 +358,7 @@ function renderMessage(m) {
     const card = document.createElement("div"); card.className = "attachment-card";
     const head = document.createElement("div"); head.className = "attachment-head";
     const label = document.createElement("span"); label.className = "attachment-name";
-    label.textContent = `📎 ${att.filename} (${Math.max(1, Math.round(att.size / 1024))}KB)`;
+    label.innerHTML = `<img class="tg-icon" src="/static/tg-attach.svg" alt="첨부"> ${att.filename} (${Math.max(1, Math.round(att.size / 1024))}KB)`;
     head.appendChild(label); card.appendChild(head);
     if ((att.mime || "").startsWith("image/")) {
       const img = document.createElement("img"); img.className = "attachment-thumb";
@@ -387,7 +388,7 @@ function renderMessage(m) {
   if (!m.deleted && /예\s*\/\s*아니오/.test(m.body||"")) {
     const brow=document.createElement("div"); brow.className="bot-buttons";
     for (const label of ["예","아니오"]) { const b=document.createElement("button"); b.type="button"; b.className="bot-btn"; b.textContent=label; brow.appendChild(b); }
-    const link=document.createElement("button"); link.type="button"; link.className="bot-btn bot-btn-wide"; link.textContent="링크 열기 ↗"; brow.appendChild(link);
+    const link=document.createElement("button"); link.type="button"; link.className="bot-btn bot-btn-wide"; link.textContent="링크 열기"; brow.appendChild(link);
     wrap.appendChild(brow);
   }
   if (!m.deleted && (m.reactions || []).length) {
@@ -600,13 +601,13 @@ async function loadChannels() {
   const archChannels = channels.filter((c) => archived.has(c.id));
   if (archChannels.length && !window._archView) {
     const ali = document.createElement("li"); ali.className = "room-item archive-row";
-    ali.innerHTML = "<span>🗄</span><span class='room-item-name'>보관한 대화방</span><span class='room-item-preview'>보관 미리보기</span>";
+    ali.innerHTML = "<span><img class='tg-icon' src='/static/tg-archive.svg' alt='보관'></span><span class='room-item-name'>보관한 대화방</span><span class='room-item-preview'>보관 미리보기</span>";
     ali.addEventListener("click", async () => { window._archView = true; await loadChannels(); });
     rl.appendChild(ali);
   }
   if (window._archView) {
     const head = document.createElement("li"); head.className = "room-item archive-head";
-    head.innerHTML = "<span>‹</span><span class='room-item-name'>보관한 대화방</span>";
+    head.innerHTML = "<span><img class='tg-icon' src='/static/tg-arrow-left.svg' alt='뒤로'></span><span class='room-item-name'>보관한 대화방</span>";
     head.addEventListener("click", async () => { window._archView = false; await loadChannels(); });
     rl.appendChild(head);
   }
@@ -923,7 +924,7 @@ function renderAttachChips() {
   pendingAttachments.forEach((att, i) => {
     const chip = document.createElement("span");
     chip.className = "attach-chip";
-    chip.textContent = `📎 ${att.filename} `;
+    chip.innerHTML = `<img class="tg-icon" src="/static/tg-attach.svg" alt="첨부"> ${att.filename} `;
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "btn btn-ghost attach-chip-remove";
     btn.textContent = "빼기"; btn.setAttribute("aria-label", att.filename + " 첨부 빼기");
@@ -1032,8 +1033,8 @@ function applyPanelState() {
   room.classList.toggle("status-collapsed", statusCollapsed);
   $("side").classList.toggle("open", !sideCollapsed);
   $("status").classList.toggle("open", !statusCollapsed);
-  $("side-divider").textContent = sideCollapsed ? "›" : "⋮";
-  $("status-divider").textContent = statusCollapsed ? "‹" : "⋮";
+  $("side-divider").innerHTML = imgIcon("more","구분선");
+  $("status-divider").innerHTML = imgIcon("more","구분선");
   localStorage.setItem("ai-room-side-collapsed", sideCollapsed ? "1" : "0");
   localStorage.setItem("ai-room-status-collapsed", statusCollapsed ? "1" : "0");
 }
@@ -1455,7 +1456,7 @@ async function loadTemplates() {
       autoGrowSend();
     });
     const menuBtn = document.createElement("button");
-    menuBtn.type = "button"; menuBtn.className = "btn btn-ghost"; menuBtn.textContent = "⋯";
+    menuBtn.type = "button"; menuBtn.className = "btn btn-ghost"; menuBtn.innerHTML = imgIcon("more","메뉴");
     menuBtn.setAttribute("aria-label", "수정·삭제");
     menuBtn.addEventListener("click", async () => {
       if (await floatingConfirm("템플릿 삭제", `'${t.name}' 템플릿을 삭제할까요?`)) {
@@ -1514,7 +1515,7 @@ $("room-add-btn").addEventListener("click", () => $("channel-add-btn").click());
 $("participants-toggle").addEventListener("click", () => {
   const body = document.querySelector("#side .panel-body");
   body.hidden = !body.hidden;
-  $("participants-toggle").textContent = body.hidden ? "▸" : "▾";
+  $("participants-toggle").innerHTML = imgIcon("down","참여자");
 });
 
 $("search-btn-modal").addEventListener("click", () => { $("search-input").value = $("search-input-modal").value; runSearch(); });
@@ -1530,7 +1531,7 @@ function renderSummaryCard(text) {
   const badge = document.createElement("span"); badge.className = "summary-badge"; badge.textContent = "요약";
   const time = document.createElement("span"); time.textContent = new Date().toLocaleString("ko-KR");
   const menu = document.createElement("button");
-  menu.type = "button"; menu.className = "btn btn-ghost"; menu.textContent = "⋯";
+  menu.type = "button"; menu.className = "btn btn-ghost"; menu.innerHTML = imgIcon("more","메뉴");
   menu.setAttribute("aria-label", "요약 다시 만들기"); menu.title = "요약 다시 만들기";
   menu.addEventListener("click", () => $("summary-btn").click());
   head.append(badge, time, menu);
@@ -1554,7 +1555,7 @@ function renderSummaryCard(text) {
 function showImageLarge(att) {
   const dlg = document.createElement("dialog"); dlg.className = "modal image-large";
   const close = document.createElement("button");
-  close.type = "button"; close.className = "btn btn-ghost image-large-close"; close.textContent = "×";
+  close.type = "button"; close.className = "btn btn-ghost image-large-close"; close.innerHTML = imgIcon("close","닫기");
   close.setAttribute("aria-label", "닫기");
   const img = document.createElement("img"); img.src = att.download_url; img.alt = att.filename;
   close.addEventListener("click", () => { dlg.close(); dlg.remove(); });
@@ -1563,7 +1564,7 @@ function showImageLarge(att) {
 
 $("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());
 
-// 1.1.50 참여자 패널·테마
+// 1.1.54 참여자 패널·테마
 $("participants-btn")?.addEventListener("click", () => {
   const head = document.querySelector(".participants-head");
   const body = document.querySelector(".participants-body");
@@ -1571,14 +1572,14 @@ $("participants-btn")?.addEventListener("click", () => {
   head.hidden = !open; body.hidden = !open;
 });
 $("room-name")?.addEventListener("click", () => $("participants-btn")?.click());
-const THEMES = [["dark","🌙","다크"],["light","☀️","라이트"],["auto","◐","시스템 자동"]];
+const THEMES = [["dark","tg-moon","다크"],["light","tg-sun","라이트"],["auto","tg-moon","시스템 자동"]];
 function applyTheme(name) {
   const eff = name === "auto"
     ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : name;
   document.documentElement.dataset.theme = eff;
   const cur = THEMES.find((x) => x[0] === name) || THEMES[0];
   const btn = $("theme-btn");
-  if (btn) { btn.textContent = cur[1]; btn.setAttribute("aria-label", "현재 테마: " + cur[2]); }
+  if (btn) { btn.innerHTML = `<img class="tg-icon" src="/static/${cur[1]}.svg" alt="테마">`; btn.setAttribute("aria-label", "현재 테마: " + cur[2]); }
   localStorage.setItem("airoom-theme", name);
 }
 applyTheme(localStorage.getItem("airoom-theme") || "dark");
@@ -1596,16 +1597,16 @@ $("logout-btn")?.addEventListener("click", async () => {
 function showRoomMenu(c, x, y) {
   const menu = $("room-menu"); menu.innerHTML = ""; menu.hidden = false;
   menu.style.left = x + "px"; menu.style.top = y + "px";
-  const items = [["📂","방 열기", async () => { currentChannelId = c.id; resetMessages(); await loadChannels(); await poll(); }],
-    ["●","읽지 않음으로 표시", () => {}], ["📌","고정", () => {}], ["🔕","알림 끄기", () => {}],
-    ["🗄", (JSON.parse(localStorage.getItem("airoom-archived") || "[]").includes(c.id) ? "보관 해제" : "보관"), async () => {
+  const items = [["<img class=\"tg-icon\" src=\"/static/tg-folder.svg\" alt=\"폴더\">","방 열기", async () => { currentChannelId = c.id; resetMessages(); await loadChannels(); await poll(); }],
+    ["<img class=\"tg-icon\" src=\"/static/tg-unread.svg\" alt=\"읽지 않음\">","읽지 않음으로 표시", () => {}], ["<img class=\"tg-icon\" src=\"/static/tg-pin.svg\" alt=\"고정\">","고정", () => {}], ["<img class=\"tg-icon\" src=\"/static/tg-mute.svg\" alt=\"알림 끄기\">","알림 끄기", () => {}],
+    ["<img class=\"tg-icon\" src=\"/static/tg-archive.svg\" alt=\"보관\">", (JSON.parse(localStorage.getItem("airoom-archived") || "[]").includes(c.id) ? "보관 해제" : "보관"), async () => {
       const set = new Set(JSON.parse(localStorage.getItem("airoom-archived") || "[]"));
       if (set.has(c.id)) set.delete(c.id); else set.add(c.id);
       localStorage.setItem("airoom-archived", JSON.stringify([...set]));
       if (!set.size) window._archView = false;
       await loadChannels();
-    }], ["🚩","신고하기", () => {}]];
-  if (me && me.role === "owner") items.push(["🗑","방 삭제", async () => {
+    }], ["<img class=\"tg-icon\" src=\"/static/tg-flag.svg\" alt=\"신고\">","신고하기", () => {}]];
+  if (me && me.role === "owner") items.push(["<img class=\"tg-icon\" src=\"/static/tg-delete.svg\" alt=\"삭제\">","방 삭제", async () => {
     if (await floatingConfirm("방 삭제", `'${c.name}' 방을 삭제할까요?`)) {
       await api(`/api/channels/${c.id}`, {method: "DELETE"}); await loadChannels(); await poll();
     }
@@ -1613,7 +1614,7 @@ function showRoomMenu(c, x, y) {
   for (const [icon, label, fn] of items) {
     const b = document.createElement("button"); b.type = "button";
     b.className = "room-menu-item" + (label === "방 삭제" ? " danger" : "");
-    b.textContent = icon + " " + label;
+    b.innerHTML = icon + " " + label;
     b.addEventListener("click", async () => { menu.hidden = true; await fn(); });
     menu.appendChild(b);
   }
@@ -1625,7 +1626,7 @@ $("room-search")?.addEventListener("input", (e) => {
     li.hidden = q && !li.textContent.includes(q);
 });
 
-// 1.1.50 봇 명령 팝업
+// 1.1.54 봇 명령 팝업
 $("send-input").addEventListener("input", () => {
   const box=$("command-box"), v=$("send-input").value;
   if (!v.startsWith("/")) { box.hidden=true; return; }
@@ -1640,13 +1641,13 @@ $("send-input").addEventListener("input", () => {
   box.hidden=!box.children.length;
 });
 
-// 1.1.50 폴더
+// 1.1.54 폴더
 $("folder-btn").addEventListener("click",()=>{ $("folder-panel").hidden=false; $("room-list").hidden=true; });
 $("folder-back").addEventListener("click",()=>{ $("folder-panel").hidden=true; $("room-list").hidden=false; });
 $("folder-new").addEventListener("click",()=>{ $("folder-panel").hidden=true; $("folder-create").hidden=false; });
 $("folder-create-back").addEventListener("click",()=>{ $("folder-create").hidden=true; $("folder-panel").hidden=false; });
 
-// 1.1.50 저장한 메시지
+// 1.1.54 저장한 메시지
 $("saved-row")?.addEventListener("click", () => {
   const saved = JSON.parse(localStorage.getItem("airoom-saved") || "[]");
   $("saved-count").textContent = `글 ${saved.length}개`;
@@ -1658,7 +1659,7 @@ $("saved-row")?.addEventListener("click", () => {
   }
 });
 
-// 1.1.50 이모지 패널
+// 1.1.54 이모지 패널
 $("emoji-btn")?.addEventListener("click", () => {
   const panel = $("emoji-panel"); panel.hidden = !panel.hidden;
   if (!panel.hidden && !$("emoji-grid").children.length) {
@@ -1671,3 +1672,11 @@ $("emoji-btn")?.addEventListener("click", () => {
 });
 
 $("emoji-clear")?.addEventListener("click",()=>{const i=$("send-input");i.value=[...i.value].slice(0,-1).join("");});
+
+// 1.1.54 연락처
+$("contacts-row")?.addEventListener("click",()=>{for(const s of ["room-list","saved-row","contacts-row","room-search","folder-tabs"]) $(s).hidden=true;document.querySelector(".room-list-head").hidden=true;$("contacts-panel").hidden=false;document.body.classList.add("contacts-open");});
+$("contacts-back")?.addEventListener("click",()=>{document.body.classList.remove("contacts-open");$("contacts-panel").hidden=true;for(const s of ["room-list","saved-row","contacts-row","room-search"]) $(s).hidden=false;document.querySelector(".room-list-head").hidden=false;});
+$("contacts-add")?.addEventListener("click",()=>$("contact-dialog").showModal());
+$("contact-close")?.addEventListener("click",()=>$("contact-dialog").close());
+$("contact-cancel")?.addEventListener("click",()=>$("contact-dialog").close());
+for(const id of ["contact-name","contact-phone"]) $(id)?.addEventListener("input",()=>{$("contact-save").disabled=!($("contact-name").value&&$("contact-phone").value);});

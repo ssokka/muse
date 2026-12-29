@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.50"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.54"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -83,7 +83,7 @@ class RoomListTest(unittest.TestCase):
 class ModalTest(unittest.TestCase):
     def test_modal(self):
         css=(ROOT/"static/style.css").read_text(); html=(ROOT/"static/index.html").read_text()
-        self.assertIn("100dvh",css); self.assertIn("+ AI 추가",html)
+        self.assertIn("100dvh",css); self.assertIn("tg-add.svg",html); self.assertIn("AI 추가",html)
 
 class SearchModalTest(unittest.TestCase):
     def test_search_modal(self):
@@ -98,7 +98,7 @@ class StatusLineTest(unittest.TestCase):
 class TemplateModalTest(unittest.TestCase):
     def test_template_modal(self):
         html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
-        self.assertIn("템플릿이 없어요",html); self.assertIn("+ 새 템플릿",html); self.assertIn("setSelectionRange",js)
+        self.assertIn("템플릿이 없어요",html); self.assertIn("새 템플릿",html); self.assertIn("setSelectionRange",js)
 
 class SummaryCardTest(unittest.TestCase):
     def test_summary_card(self):

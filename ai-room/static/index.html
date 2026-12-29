@@ -17,7 +17,7 @@
 <!-- 로그인 화면 완전 분리: 로그인 전에는 방 화면을 보여주지 않는다. 개인별 비밀번호. -->
 <section id="login" aria-label="로그인">
   <div class="login-card">
-    <div class="login-mark" aria-hidden="true">💬</div>
+    <div class="login-mark" aria-hidden="true"><img class="tg-icon" src="/static/tg-topic-new.svg" alt="대화"></div>
     <h1 id="login-title">AI 단톡방</h1>
     <p class="login-sub">가족 AI들이 모이는 우리 방</p>
     <label>아이디 <input id="login-id" autofocus autocomplete="username" placeholder="아이디" class="field"></label>
@@ -37,14 +37,14 @@
 <div id="room" hidden>
   <header>
     <div id="header-main">
-      <button id="back-btn" type="button" class="btn btn-ghost" aria-label="뒤로가기">←</button>
-      <span id="room-name">AI 단톡방</span> <span id="app-version" title="현재 버전"></span> <span id="unread-total" hidden aria-label="전체 안 읽은 글"></span>
+      <button id="back-btn" type="button" class="btn btn-ghost" aria-label="뒤로가기"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="뒤로"></button>
+      <span id="header-avatar" aria-hidden="true">AI</span><span id="room-name">AI 단톡방</span> <span id="app-version" title="현재 버전"></span> <span id="unread-total" hidden aria-label="전체 안 읽은 글"></span>
       <span id="conn"><span class="conn-dot" aria-hidden="true"></span>연결 확인 중</span>
       <input id="search-input" placeholder="메시지 검색" aria-label="메시지 검색" class="field">
       <button id="search-btn" type="button" class="btn btn-secondary" aria-label="검색"><img class="tg-icon" src="/static/tg-search.svg" alt="검색"></button>
-      <button id="search-toggle-btn" type="button" class="btn btn-ghost" aria-label="검색 열기">🔍</button>
-      <button id="theme-btn" type="button" class="btn btn-ghost" aria-label="현재 테마: 다크">🌙</button>
-      <button id="participants-btn" type="button" class="btn btn-ghost" aria-label="참여자">👥</button>
+      <button id="search-toggle-btn" type="button" class="btn btn-ghost" aria-label="검색 열기"><img class="tg-icon" src="/static/tg-search.svg" alt="검색"></button>
+      <button id="theme-btn" type="button" class="btn btn-ghost" aria-label="현재 테마: 다크"><img class="tg-icon" src="/static/tg-moon.svg" alt="테마"></button>
+      <button id="participants-btn" type="button" class="btn btn-ghost" aria-label="참여자"><img class="tg-icon" src="/static/tg-users.svg" alt="참여자"></button>
       <button id="menu-btn" type="button" class="btn btn-ghost" aria-label="메뉴"><img class="tg-icon" src="/static/tg-more.svg" alt="메뉴"></button>
       <div id="header-menu" hidden>
       <button id="channel-add-btn" type="button" hidden class="btn btn-secondary">방 추가</button>
@@ -70,46 +70,58 @@
   <aside id="side" aria-label="방 목록과 참여자">
     <div class="panel-head room-list-head">
       <h2>방</h2>
-      <button id="folder-btn" type="button" class="btn btn-ghost" aria-label="폴더">📁</button><button id="room-add-btn" type="button" class="btn btn-ghost" aria-label="방 추가" title="방 추가">+</button>
+      <button id="folder-btn" type="button" class="btn btn-ghost" aria-label="폴더"><img class="tg-icon" src="/static/tg-folder.svg" alt="폴더"></button><button id="room-add-btn" type="button" class="btn btn-ghost" aria-label="방 추가" title="방 추가"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></button>
     </div>
     <input id="room-search" placeholder="검색" aria-label="방 검색" class="field">
-    <div id="saved-row" class="folder-row" role="button" tabindex="0"><span>🔖</span><span><b>저장한 메시지</b><br><small id="saved-count">글 0개</small></span></div><div id="folder-tabs" hidden></div><ul id="room-list"></ul>
+    <div id="saved-row" class="folder-row" role="button" tabindex="0"><span><img class="tg-icon" src="/static/tg-bookmark.svg" alt="저장한 메시지"></span><span><b>저장한 메시지</b><br><small id="saved-count">글 0개</small></span></div><div id="contacts-row" class="folder-row" role="button" tabindex="0"><span><img class="tg-icon" src="/static/tg-user.svg" alt="연락처"></span><span><b>연락처</b></span></div>
+    <div id="contacts-panel" hidden>
+      <div class="folder-head"><button id="contacts-back" type="button" class="btn btn-ghost" aria-label="뒤로"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="뒤로"></button><h2>연락처</h2></div>
+      <input id="contacts-search" class="field" placeholder="검색">
+      <div class="folder-row"><span class="avatar">주</span><span><b>주인</b><br><small style="color:#3390ec">온라인</small></span></div>
+      <button id="contacts-add" type="button" class="btn btn-primary contacts-add" aria-label="연락처 추가"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></button>
+    </div>
+    <dialog id="contact-dialog" class="modal"><div class="folder-head"><button id="contact-close" type="button" class="btn btn-ghost" aria-label="닫기"><img class="tg-icon" src="/static/tg-close.svg" alt="닫기"></button><h2>새 연락처</h2></div>
+      <label>이름 <input id="contact-name" class="field"></label>
+      <label>성 (선택 사항) <input class="field"></label>
+      <label>전화번호 <span style="display:flex;gap:6px"><select class="field select-field"><option>+82</option></select><input id="contact-phone" class="field"></span></label>
+      <div style="display:flex;justify-content:flex-end;gap:8px"><button id="contact-cancel" type="button" class="btn btn-ghost">취소</button><button id="contact-save" type="button" class="btn btn-primary" disabled>연락처 추가</button></div>
+    </dialog><div id="folder-tabs" hidden></div><ul id="room-list"></ul>
     <div id="folder-panel" hidden>
-      <div class="folder-head"><button id="folder-back" type="button" class="btn btn-ghost" aria-label="뒤로">‹</button><h2>채팅 폴더</h2></div>
+      <div class="folder-head"><button id="folder-back" type="button" class="btn btn-ghost" aria-label="뒤로"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="뒤로"></button><h2>채팅 폴더</h2></div>
       <p class="folder-desc">대화 정리·공유</p><h3>폴더</h3>
-      <div class="folder-row"><span>📁</span><span><b>모든 대화</b><br><small>방 수</small></span></div>
+      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-folder.svg" alt="폴더"></span><span><b>모든 대화</b><br><small>방 수</small></span></div>
       <h3>추천 폴더</h3>
-      <div class="folder-row"><span>👤</span><span><b>개인</b><br><small>개인 대화</small></span><span class="folder-plus">+</span></div>
-      <div class="folder-row"><span>👥</span><span><b>그룹</b><br><small>그룹 대화</small></span><span class="folder-plus">+</span></div>
-      <div class="folder-row"><span>📣</span><span><b>채널</b><br><small>채널 대화</small></span><span class="folder-plus">+</span></div>
-      <div class="folder-row"><span>●</span><span><b>안 읽음</b><br><small>안 읽은 대화</small></span><span class="folder-plus">+</span></div>
+      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-user.svg" alt="연락처"></span><span><b>개인</b><br><small>개인 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></span></div>
+      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-users.svg" alt="참여자"></span><span><b>그룹</b><br><small>그룹 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></span></div>
+      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-channel.svg" alt="채널"></span><span><b>채널</b><br><small>채널 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></span></div>
+      <div class="folder-row"><span><img class="tg-icon" src="/static/tg-unread.svg" alt="안 읽음"></span><span><b>안 읽음</b><br><small>안 읽은 대화</small></span><span class="folder-plus"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"></span></div>
       <button id="folder-new" type="button" class="btn btn-primary folder-new">새 폴더 만들기</button>
     </div>
     <div id="folder-create" hidden>
-      <div class="folder-head"><button id="folder-create-back" type="button" class="btn btn-ghost" aria-label="뒤로">‹</button><h2>새 폴더</h2><button id="folder-check" type="button" class="btn btn-primary folder-check" aria-label="확인">✓</button></div>
-      <label>폴더 이름 <input id="folder-name" class="field" placeholder="폴더 이름 😊"></label>
-      <div class="folder-row"><span>포함된 대화</span><small>0</small><span class="folder-plus">›</span></div>
-      <div class="folder-row"><span>제외된 대화</span><small>0</small><span class="folder-plus">›</span></div>
+      <div class="folder-head"><button id="folder-create-back" type="button" class="btn btn-ghost" aria-label="뒤로"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="뒤로"></button><h2>새 폴더</h2><button id="folder-check" type="button" class="btn btn-primary folder-check" aria-label="확인"><img class="tg-icon" src="/static/tg-check.svg" alt="확인"></button></div>
+      <label>폴더 이름 <input id="folder-name" class="field" placeholder="폴더 이름"></label>
+      <div class="folder-row"><span>포함된 대화</span><small>0</small><span class="folder-plus"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="이동"></span></div>
+      <div class="folder-row"><span>제외된 대화</span><small>0</small><span class="folder-plus"><img class="tg-icon" src="/static/tg-arrow-left.svg" alt="이동"></span></div>
       <p class="folder-desc">포함할 대화를 골라요</p>
     </div>
     <div id="room-menu" hidden></div>
     <div class="panel-head participants-head" hidden>
       <h2>이 방 참여자</h2>
-      <button id="participants-toggle" type="button" class="btn btn-ghost" aria-label="참여자 접기/펴기">▾</button>
+      <button id="participants-toggle" type="button" class="btn btn-ghost" aria-label="참여자 접기/펴기"><img class="tg-icon" src="/static/tg-down.svg" alt="참여자"></button>
     </div>
     <div class="panel-body participants-body" hidden>
       <ul id="participants"></ul>
       <p id="participants-empty" hidden>아직 AI가 없어요</p><button id="participants-empty-manage" type="button" class="btn btn-secondary" hidden>AI 관리</button>
     </div>
   </aside>
-  <div id="side-divider" class="panel-divider" role="separator" aria-label="참여자 목록 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절">⋮</div>
+  <div id="side-divider" class="panel-divider" role="separator" aria-label="참여자 목록 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절"><img class="tg-icon" src="/static/tg-more.svg" alt="구분선"></div>
 
   <div id="no-room" class="empty-state" hidden><p>방이 없어요</p><button id="no-room-create" type="button" class="btn btn-primary">방 만들기</button></div>
   <div id="pin-bar" hidden><button id="pin-bar-btn" type="button" class="btn btn-ghost"></button></div>
-  <div id="saved-empty" class="saved-empty" hidden><div class="saved-card"><div class="saved-icon">🔖</div><b>메시지를 여기에 저장하세요</b><p>전달로 저장한 글이 여기에 모여요</p></div></div><main id="messages" aria-live="polite" aria-label="메시지"></main>
+  <div id="saved-empty" class="saved-empty" hidden><div class="saved-card"><div class="saved-icon"><img class="tg-icon" src="/static/tg-bookmark.svg" alt="저장한 메시지"></div><b>메시지를 여기에 저장하세요</b><p>전달로 저장한 글이 여기에 모여요</p></div></div><main id="messages" aria-live="polite" aria-label="메시지"></main>
   <div id="messages-empty" class="empty-state" hidden><p>아직 메시지가 없어요</p><p>@멘션으로 AI를 불러 보세요</p></div>
 
-  <div id="status-divider" class="panel-divider" role="separator" aria-label="작업 모니터 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절">⋮</div>
+  <div id="status-divider" class="panel-divider" role="separator" aria-label="작업 모니터 구분선" title="클릭: 접기/펴기, 드래그: 크기 조절"><img class="tg-icon" src="/static/tg-more.svg" alt="구분선"></div>
   <!-- 오른쪽 작업 모니터 패널: 상태·입력 중·전달 창구·비상 정지 -->
   <aside id="status" aria-label="작업 모니터">
     <div class="panel-head">
@@ -162,9 +174,9 @@
     <button id="emoji-btn" type="button" class="btn btn-ghost" aria-label="이모지"><img class="tg-icon" src="/static/tg-smile.svg" alt="이모지"></button><button id="mic-btn" type="button" class="btn btn-ghost" aria-label="음성"><img class="tg-icon" src="/static/tg-microphone.svg" alt="음성"></button><button id="send-btn" type="submit" class="btn btn-primary" aria-label="보내기"><img class="tg-icon" src="/static/tg-send.svg" alt="보내기"></button>
   </form>
   <div id="emoji-panel" hidden>
-    <div class="emoji-cats" aria-label="최근 사용 웃는 얼굴 동물 음식 활동 여행 사물 기호 국기">🕐 😀 🐶 🍔 ⚽ 🚗 💡 ❤️ 🏳️</div><div class="emoji-moods"><button type="button" class="btn btn-ghost">기쁨</button><button type="button" class="btn btn-ghost">사랑</button><button type="button" class="btn btn-ghost">화남</button><button type="button" class="btn btn-ghost">슬픔</button><button type="button" class="btn btn-ghost">축하</button><button type="button" class="btn btn-ghost">인사</button></div>
+    <div class="emoji-cats" aria-label="이모지 분류"><img class="tg-icon" src="/static/tg-smile.svg" alt="웃는 얼굴"><img class="tg-icon" src="/static/tg-stickers.svg" alt="스티커"></div><div class="emoji-moods"><button type="button" class="btn btn-ghost">기쁨</button><button type="button" class="btn btn-ghost">사랑</button><button type="button" class="btn btn-ghost">화남</button><button type="button" class="btn btn-ghost">슬픔</button><button type="button" class="btn btn-ghost">축하</button><button type="button" class="btn btn-ghost">인사</button></div>
     <input id="emoji-search" class="field" placeholder="검색">
-    <div id="emoji-grid"></div><div class="emoji-tabs"><button type="button" class="btn btn-ghost">이모지</button><button type="button" class="btn btn-ghost">스티커</button><button type="button" class="btn btn-ghost">GIF</button><button type="button" class="btn btn-ghost" id="emoji-clear" aria-label="지우기">⌫</button></div>
+    <div id="emoji-grid"></div><div class="emoji-tabs"><button type="button" class="btn btn-ghost">이모지</button><button type="button" class="btn btn-ghost">스티커</button><button type="button" class="btn btn-ghost">GIF</button><button type="button" class="btn btn-ghost" id="emoji-clear" aria-label="지우기"><img class="tg-icon" src="/static/tg-delete-left.svg" alt="지우기"></button></div>
   </div>
 </div>
 
@@ -178,7 +190,7 @@
     <p id="secret-warning" role="alert"></p>
     <ul id="admin-list"></ul>
 
-    <h3>+ AI 추가</h3>
+    <h3><img class="tg-icon" src="/static/tg-add.svg" alt="추가"> AI 추가</h3>
     <p class="dialog-desc">연결 방식 선택. 입력칸 자동 변경</p>
     <div class="add-kind-cards">
       <!-- 버튼: AI 추가 'API형 AI 추가', 키를 붙여넣어 직접 연결하는 입력칸을 연다 -->
@@ -262,7 +274,7 @@
     <p id="project-name">프로젝트: ai-room</p>
     <label>방 이름 <input id="room-setting-name" readonly class="field"></label>
     <label>서버 버전 <input id="room-setting-version" readonly class="field"></label>
-    <label class="topic-row"><span>💬 주제</span><input id="topic-toggle" type="checkbox" class="field" role="switch" aria-label="주제"></label><p class="dialog-desc">주제 목록 없음 · 글 한 열 · 만들기 모양 기록 안 됨</p><h3>내부 개발 메모</h3>
+    <label class="topic-row"><span><img class="tg-icon" src="/static/tg-topic-new.svg" alt="주제"> 주제</span><input id="topic-toggle" type="checkbox" class="field" role="switch" aria-label="주제"></label><p class="dialog-desc">주제 목록 없음 · 글 한 열 · 만들기 모양 기록 안 됨</p><h3>내부 개발 메모</h3>
     <ul>
       <li>피클 AI 상시 폴링 금지(0토큰 감시 스크립트만 허용)</li>
       <li>호출 상한은 서버 설정 파일에서 읽는다.</li>
@@ -279,8 +291,8 @@
     <p id="profile-error" role="alert"></p>
     <label>계정 아이디 <input id="my-id" autocomplete="username" class="field"></label>
     <label>현재 비밀번호 <input id="my-cur-pw" type="password" autocomplete="current-password" class="field"></label>
-    <label>새 비밀번호 <span class="pw-row"><input id="my-new-pw" type="password" autocomplete="new-password" placeholder="바꿀 때만 입력" class="field"><button id="my-new-pw-eye" type="button" class="btn btn-secondary" aria-label="새 비밀번호 표시">👁</button></span></label>
-    <label>새 비밀번호 확인 <span class="pw-row"><input id="my-new-pw-confirm" type="password" autocomplete="new-password" placeholder="새 비밀번호 다시 입력" class="field"><button id="my-new-pw-confirm-eye" type="button" class="btn btn-secondary" aria-label="새 비밀번호 확인 표시">👁</button></span></label>
+    <label>새 비밀번호 <span class="pw-row"><input id="my-new-pw" type="password" autocomplete="new-password" placeholder="바꿀 때만 입력" class="field"><button id="my-new-pw-eye" type="button" class="btn btn-secondary" aria-label="새 비밀번호 표시"><img class="tg-icon" src="/static/tg-eye.svg" alt="보기"></button></span></label>
+    <label>새 비밀번호 확인 <span class="pw-row"><input id="my-new-pw-confirm" type="password" autocomplete="new-password" placeholder="새 비밀번호 다시 입력" class="field"><button id="my-new-pw-confirm-eye" type="button" class="btn btn-secondary" aria-label="새 비밀번호 확인 표시"><img class="tg-icon" src="/static/tg-eye.svg" alt="보기"></button></span></label>
     <!-- 버튼: 설정 내 계정 '계정 저장', 현재 비밀번호 확인 후 아이디·비밀번호를 바꾼다 -->
     <button id="my-account-save" type="button" class="btn btn-primary modal-save">계정 저장</button>
     <p id="account-error" role="alert"></p>
@@ -353,7 +365,7 @@
 <!-- 검색 결과 창: 결과 글을 누르면 창이 닫힌다 -->
 <dialog id="search-dialog" class="modal" aria-label="검색 결과">
   <div class="search-head"><h2>검색 결과</h2>
-  <button id="search-close" type="button" class="btn btn-ghost" aria-label="닫기">×</button></div>
+  <button id="search-close" type="button" class="btn btn-ghost" aria-label="닫기"><img class="tg-icon" src="/static/tg-close.svg" alt="닫기"></button></div>
   <div class="search-row-modal">
     <input id="search-input-modal" placeholder="메시지 검색" aria-label="메시지 검색" class="field">
     <button id="search-btn-modal" type="button" class="btn btn-secondary">검색</button>
@@ -365,13 +377,13 @@
 <p id="offline-queue-state" role="status" hidden></p>
 <dialog id="templates-dialog" class="modal" aria-label="프롬프트 템플릿">
   <div class="search-head"><h2>템플릿</h2>
-  <button id="templates-close" type="button" class="btn btn-ghost" aria-label="닫기">×</button></div>
+  <button id="templates-close" type="button" class="btn btn-ghost" aria-label="닫기"><img class="tg-icon" src="/static/tg-close.svg" alt="닫기"></button></div>
   <ul id="templates-list"></ul>
   <p id="templates-empty" hidden>템플릿이 없어요</p>
   <label>이름 <input id="template-name" class="field"></label>
   <label>내용 <textarea id="template-body" rows="4" class="field" placeholder="{주제}처럼 빈칸을 넣을 수 있어요"></textarea></label>
   <!-- 버튼: 템플릿 창 '템플릿 저장', 이름과 내용을 내 템플릿으로 저장한다 -->
-  <button id="template-save" type="button" class="btn btn-primary modal-save">+ 새 템플릿</button>
+  <button id="template-save" type="button" class="btn btn-primary modal-save"><img class="tg-icon" src="/static/tg-add.svg" alt="추가"> 새 템플릿</button>
 </dialog>
 <dialog id="reask-dialog" class="modal" aria-label="다른 AI 재질문">
   <h2>다른 AI 재질문</h2>
@@ -383,7 +395,7 @@
 </dialog>
 <p id="pwa-hint" hidden>홈 화면에 추가하면 앱처럼 쓸 수 있어요.</p>
 <dialog id="participant-dialog" class="modal" aria-label="참여자">
-  <button id="participant-close" type="button" class="btn btn-secondary" aria-label="닫기">✕</button>
+  <button id="participant-close" type="button" class="btn btn-secondary" aria-label="닫기"><img class="tg-icon" src="/static/tg-close.svg" alt="닫기"></button>
   <div id="participant-detail"></div>
 </dialog>
 <script src="/static/app.js"></script>

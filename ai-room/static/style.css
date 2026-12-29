@@ -43,7 +43,7 @@ header { grid-area: head; display: flex; align-items: center; gap: 10px; flex-wr
   background: #1d1f27; border-radius: 12px; }
 .avatar { width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center;
   background: #364571; color: #dbeafe; font-weight: 700; flex: none; }
-.badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+.badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 8px;
   background: #3b1d6a; color: #ddd6fe; }
 .badge.owner { background: #1e3a8a; color: #dbeafe; }
 #status { display: none; background: #191b22; padding: 16px; overflow-y: auto; }
@@ -59,7 +59,7 @@ header { grid-area: head; display: flex; align-items: center; gap: 10px; flex-wr
 #messages { grid-area: msgs; overflow-y: auto; padding: 16px; display: flex;
   flex-direction: column; gap: 12px; }
 .date-divider { align-self: center; background: #282a31; color: #c3c6d6; font-size: 12px;
-  font-weight: 600; padding: 4px 14px; border-radius: 999px; }
+  font-weight: 600; padding: 4px 14px; border-radius: 8px; }
 .msg-row { display: flex; gap: 8px; max-width: 88%; }
 .msg-row.mine { align-self: flex-end; flex-direction: row-reverse; }
 .msg-row.system { align-self: center; max-width: 92%; }
@@ -78,8 +78,8 @@ header { grid-area: head; display: flex; align-items: center; gap: 10px; flex-wr
 @keyframes typing-pulse { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
 #send-form { grid-area: send; position: sticky; bottom: 0; display: flex; gap: 8px;
   padding: 10px; background: #191b22; border-top: 1px solid #434654; }
-#send-input { flex: 1; border-radius: 999px; padding: 12px 16px; }
-#send-btn { border-radius: 999px; flex: none; }
+#send-input { flex: 1; border-radius: 8px; padding: 12px 16px; }
+#send-btn { border-radius: 8px; flex: none; }
 #mention-box { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 6px);
   background: #282a31; border: 1px solid #434654; border-radius: 16px; padding: 6px;
   box-shadow: 0 12px 32px rgba(0,0,0,.5); z-index: 30; }
@@ -88,7 +88,7 @@ header { grid-area: head; display: flex; align-items: center; gap: 10px; flex-wr
 .mention-item[aria-selected="true"], .mention-item:hover { background: #364571; }
 #pwa-hint { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
   background: #282a31; border: 1px solid #434654; color: #e2e2ec;
-  padding: 8px 14px; border-radius: 999px; font-size: 14px; z-index: 40; }
+  padding: 8px 14px; border-radius: 8px; font-size: 14px; z-index: 40; }
 dialog { border: 1px solid #434654; border-radius: 16px; padding: 22px;
   background: #1d1f27; color: #e2e2ec; max-width: min(420px, 92vw); }
 dialog::backdrop { background: rgba(0,0,0,.6); }
@@ -200,8 +200,8 @@ header .btn { flex: none; }
 /* 기존 개별 규격을 공통 규격에 맞춤(모양 유지, 크기·모서리만 통일) */
 #login-btn, #send-btn { min-height: 48px; border-radius: 12px; font-size: 16px; }
 .login-card .field, #send-input { min-height: 48px; border-radius: 12px; font-size: 16px; }
-#send-input { border-radius: 999px; }
-#send-btn { border-radius: 999px; }
+#send-input { border-radius: 8px; }
+#send-btn { border-radius: 8px; }
 .stop-btn-panel { width: 100%; min-height: 48px; }
 .admin-item { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; }
 .mention-item { width: 100%; justify-content: flex-start; text-align: left; }
@@ -294,10 +294,10 @@ header { position: relative; z-index: 30; }
 #reply-cancel-btn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
 #attach-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
 .attach-chip { background: var(--ui-bg); border: 1px solid var(--ui-border);
-  border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 13px;
+  border-radius: 8px; padding: 4px 6px 4px 12px; font-size: 13px;
   display: inline-flex; align-items: center; gap: 4px; }
 .attach-chip-remove { min-height: 24px; padding: 2px 8px; font-size: 12px; }
-#attach-btn { flex: none; border-radius: 999px; }
+#attach-btn { flex: none; border-radius: 8px; }
 #search-input { width: auto; max-width: 180px; }
 #search-results { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .search-result { background: var(--ui-bg); border: 1px solid var(--ui-border);
@@ -306,7 +306,7 @@ header { position: relative; z-index: 30; }
 /* 1.1.0 사용량 그래프·오프라인 대기 */
 .usage-row{display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0}
 .usage-bar{display:inline-block;height:10px;min-width:2px;background:#364571;border-radius:3px;flex:1}
-#offline-queue-state{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:#1f2937;color:#fff;padding:6px 12px;border-radius:999px;z-index:50}
+#offline-queue-state{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:#1f2937;color:#fff;padding:6px 12px;border-radius:8px;z-index:50}
 
 .panel-divider{display:none;align-items:center;justify-content:center;cursor:col-resize;user-select:none;color:#8b8fa3;background:#14161f;touch-action:none}
 #side-divider{grid-area:sidediv}#status-divider{grid-area:statusdiv}
@@ -321,7 +321,7 @@ header { position: relative; z-index: 30; }
  #side-divider{left:0}#status-divider{right:0}
 }
 
-#unread-total{display:none;background:#dc2626;color:#fff;border-radius:999px;min-width:20px;height:20px;padding:0 6px;font-size:12px;font-weight:700;align-items:center;justify-content:center;vertical-align:middle}
+#unread-total{display:none;background:#dc2626;color:#fff;border-radius:8px;min-width:20px;height:20px;padding:0 6px;font-size:12px;font-weight:700;align-items:center;justify-content:center;vertical-align:middle}
 @media(max-width:1023px){#unread-total:not([hidden]){display:inline-flex}}
 
 .msg-actions{display:flex;align-items:center;gap:4px}
@@ -331,7 +331,7 @@ header { position: relative; z-index: 30; }
 .pin-highlight{outline:2px solid #facc15;border-radius:8px}
 
 .reactions-row{display:flex;gap:6px;margin-top:4px}
-.reaction-chip{background:#282a31;border:1px solid #434654;border-radius:999px;padding:2px 8px;font-size:13px}
+.reaction-chip{background:#282a31;border:1px solid #434654;border-radius:8px;padding:2px 8px;font-size:13px}
 .reaction-picker{display:inline-flex;gap:2px}
 
 #draft-saved{margin-left:auto;font-size:12px;color:#9aa0aa;align-self:center}
@@ -397,7 +397,7 @@ header{display:flex;flex-direction:column;gap:4px}
 .room-item.active{background:#23263a}
 .room-item-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .room-item-preview{color:#9aa0b4;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
-.unread-badge{background:#e5484d;color:#fff;border-radius:999px;padding:1px 7px;font-size:12px}
+.unread-badge{background:#e5484d;color:#fff;border-radius:8px;padding:1px 7px;font-size:12px}
 @media(max-width:1023px){#side{display:block}#room-list{max-height:40vh}}
 
 /* 1.1.17 AI 멤버·설정 모달 */
@@ -436,7 +436,7 @@ header{display:flex;flex-direction:column;gap:4px}
 .summary-card{border:1px solid var(--ui-border,#2c2f3d);border-radius:14px;padding:12px;margin:8px 0}
 .summary-head{display:flex;align-items:center;gap:8px}
 .summary-head button{margin-left:auto}
-.summary-badge{background:#364571;color:#fff;border-radius:999px;padding:1px 8px;font-size:12px}
+.summary-badge{background:#364571;color:#fff;border-radius:8px;padding:1px 8px;font-size:12px}
 .summary-body{white-space:pre-wrap;margin-top:8px}
 .summary-body.collapsed{max-height:15em;overflow:hidden}
 .summary-toggle{display:block}
@@ -468,7 +468,7 @@ html[data-theme="light"] body{background:#f5f6fa;color:#1c1e28}
 html[data-theme="light"] .login-card,html[data-theme="light"] .modal{background:#fff;color:#1c1e28}
 
 /* 1.1.27 버튼 통일 (텔레그램 웹 기준) */
-.btn{border-radius:999px;min-height:40px;padding:8px 16px;font-size:14px}
+.btn{border-radius:8px;min-height:40px;padding:8px 16px;font-size:14px}
 .btn-ghost{min-height:36px;padding:6px 10px}
 .modal .btn{width:100%;margin-top:8px}
 #participants .btn,#room-list .btn{width:auto}
@@ -479,7 +479,7 @@ html[data-theme="light"] .login-card,html[data-theme="light"] .modal{background:
 .msg:not(.own) .bubble{background:#182533;border-bottom-left-radius:4px}
 html[data-theme="light"] .msg.own .bubble{background:#effdde}
 html[data-theme="light"] .msg:not(.own) .bubble{background:#fff}
-#send-form{border-radius:999px}
+#send-form{border-radius:8px}
 header{backdrop-filter:blur(8px)}
 
 /* 1.1.29 방 목록 검색·메뉴 */
@@ -499,8 +499,8 @@ html[data-theme="light"] input,html[data-theme="light"] textarea,html[data-theme
 
 /* 1.1.31 종류별 스타일 통일 */
 ::-webkit-scrollbar{width:8px;height:8px}
-::-webkit-scrollbar-thumb{background:rgba(128,128,128,.45);border-radius:999px}
-select.field{border-radius:999px;padding:8px 32px 8px 14px;appearance:none}
+::-webkit-scrollbar-thumb{background:rgba(128,128,128,.45);border-radius:8px}
+select.field{border-radius:8px;padding:8px 32px 8px 14px;appearance:none}
 input[type="checkbox"],input[type="radio"]{accent-color:#3390ec;width:18px;height:18px}
 input[type="range"]{accent-color:#3390ec}
 
@@ -521,7 +521,7 @@ dialog,.modal{border-radius:12px!important}
 
 /* 1.1.36 모든 모서리 약간 */
 *{border-radius:8px!important}
-.avatar,.unread-badge{border-radius:999px!important}
+.avatar,.unread-badge{border-radius:8px!important}
 
 /* 1.1.37 텔레그램 위치 */
 #side{width:360px;flex:0 0 360px}
@@ -566,7 +566,7 @@ dialog,.modal{border-radius:12px!important}
 #topic-toggle{width:44px;height:24px;accent-color:#3390ec}
 
 /* 1.1.42 주제 토글 모양 */
-#topic-toggle{appearance:none;-webkit-appearance:none;width:48px;height:28px;background:#888;border-radius:999px!important;position:relative;cursor:pointer;flex:0 0 48px;margin-left:auto}
+#topic-toggle{appearance:none;-webkit-appearance:none;width:48px;height:28px;background:#888;border-radius:8px!important;position:relative;cursor:pointer;flex:0 0 48px;margin-left:auto}
 #topic-toggle::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;background:#fff;border-radius:999px;transition:left .15s}
 #topic-toggle:checked{background:#3390ec}
 #topic-toggle:checked::after{left:23px}
@@ -576,7 +576,7 @@ dialog,.modal{border-radius:12px!important}
 .folder-head{display:flex;align-items:center;gap:8px}.folder-head h2{flex:1}
 .folder-desc{color:#888}.folder-row{display:flex;align-items:center;gap:10px;padding:10px 4px}
 .folder-plus{margin-left:auto}.folder-new{width:100%;background:#3390ec;color:#fff}
-.folder-check{width:40px;height:40px;border-radius:999px!important;background:#3390ec;color:#fff}
+.folder-check{width:40px;height:40px;border-radius:8px!important;background:#3390ec;color:#fff}
 #folder-tabs{display:flex;gap:6px;overflow-x:auto;padding:6px}
 
 /* 1.1.45 저장한 메시지 */
@@ -608,3 +608,73 @@ dialog,.modal{border-radius:12px!important}
 /* 1.1.50 반려 보완 */
 .saved-card{background:transparent;color:inherit}
 @media (max-width:700px){#send-form{position:fixed;left:8px;right:8px;bottom:8px;z-index:30}}
+
+/* 1.1.52 연락처 */
+.contacts-add{width:52px;height:52px;border-radius:8px!important;background:#3390ec;color:#fff;float:right}
+
+/* 1.1.52 반려 보완: 아이콘 이미지, 연락처 왼쪽 열 교체, 모서리 8px */
+.contacts-add{border-radius:8px!important;float:none;display:block;margin:12px 0 0 auto}
+#room-search,#contacts-search,#search-input,#send-input,.field{border-radius:8px!important}
+#contacts-panel{box-sizing:border-box;width:100%;max-width:100%;overflow:hidden;padding:0 8px}
+#contacts-panel .folder-row{box-sizing:border-box;width:100%;min-width:0}
+#contacts-panel .folder-row>span{min-width:0}
+#contacts-search{box-sizing:border-box;width:100%}
+@media(max-width:768px){#side{display:block;max-height:none}#contacts-panel .folder-row{flex-wrap:nowrap}}
+
+/* 1.1.52 테마 색상: 출처 Ajaxy/telegram-tt(Telegram Web A) 공식 테마 값, GPL v3
+   다크 배경 #0e1621, 표면 #17212b, 상대 말풍선 #182533, 내 말풍선 #2b5278, 글자 #ffffff, 보조 #708499, 강조 #3390ec
+   라이트 배경 #ffffff, 채팅 배경 #e6ebee, 상대 말풍선 #ffffff, 내 말풍선 #effdde→파란 지시로 #3390ec, 글자 #000000, 보조 #707579 */
+html[data-theme="dark"] body,html[data-theme="dark"] #room,html[data-theme="dark"] #messages,html[data-theme="dark"] header,html[data-theme="dark"] #side,html[data-theme="dark"] aside{background:#0e1621!important;color:#fff!important}
+html[data-theme="dark"] .bubble,html[data-theme="dark"] .msg:not(.own) .bubble{background:#2c2c2e!important;color:#fff!important}
+html[data-theme="dark"] .msg.own .bubble{background:#3390ec!important;color:#fff!important}
+html[data-theme="light"] body,html[data-theme="light"] #room,html[data-theme="light"] header,html[data-theme="light"] #side,html[data-theme="light"] aside{background:#fff!important;color:#000!important}
+html[data-theme="light"] #messages{background:#e6ebee!important;color:#000!important}
+html[data-theme="light"] .bubble,html[data-theme="light"] .msg:not(.own) .bubble{background:#fff!important;color:#000!important}
+html[data-theme="light"] .msg.own .bubble{background:#3390ec!important;color:#fff!important}
+html[data-theme="light"] .field,html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#fff!important;color:#000!important}
+html[data-theme="light"] .tg-icon{filter:none}
+.summary-card{border-radius:8px;padding:12px;margin:8px auto;max-width:760px}
+html[data-theme="dark"] .summary-card{background:#17212b!important;color:#fff!important}
+html[data-theme="light"] .summary-card{background:#fff!important;color:#000!important}
+#header-main{display:flex;align-items:center;gap:8px;width:100%}
+#header-avatar{width:36px;height:36px;flex:0 0 36px;border-radius:999px!important;background:#3390ec;color:#fff;display:grid;place-items:center;font-weight:700}
+#room-name{font-weight:700}
+#search-toggle-btn{margin-left:auto}
+
+/* 1.1.53 반려 보완
+   색상 출처: Ajaxy/telegram-tt(Telegram Web A) src/styles/themes.json, GPL v3
+   라이트: --color-background #FFFFFF, --color-background-secondary #F4F4F5, --color-background-own #E1FFC7,
+     --color-text #000000, --color-text-secondary #707579, --color-borders #DADCE0, --color-chat-active #3390EC, --color-primary #3390EC
+   다크: --color-background #212121, --color-background-secondary #0F0F0F, --color-background-own #766AC8,
+     --color-text #FFFFFF, --color-text-secondary #AAAAAA, --color-borders #303030, --color-chat-active #766AC8, --color-primary #8774E1 */
+.summary-badge,.badge,.date-divider,.reaction-chip,.attach-chip,#unread-total{border-radius:8px!important}
+.msg-row{width:fit-content;max-width:72%}
+.msg-row>div{min-width:0}
+.bubble{width:fit-content;max-width:100%;box-sizing:border-box}
+.msg-row.mine{margin-left:auto}
+.msg-row:not(.mine):not(.system){margin-right:auto}
+.msg-row.mine .bubble{margin-left:auto}
+html[data-theme="dark"] body,html[data-theme="dark"] #room,html[data-theme="dark"] header,html[data-theme="dark"] #side,html[data-theme="dark"] aside,html[data-theme="dark"] #send-form{background:#212121!important;color:#FFFFFF!important}
+html[data-theme="dark"] #messages{background:#0F0F0F!important;color:#FFFFFF!important}
+html[data-theme="dark"] .bubble,html[data-theme="dark"] .msg:not(.own) .bubble,html[data-theme="dark"] .msg-row:not(.mine) .bubble{background:#212121!important;color:#FFFFFF!important;border-color:#303030!important}
+html[data-theme="dark"] .msg.own .bubble,html[data-theme="dark"] .msg-row.mine .bubble{background:#766AC8!important;color:#FFFFFF!important;border-color:#766AC8!important}
+html[data-theme="dark"] .room-item.active{background:#766AC8!important;color:#FFFFFF!important}
+html[data-theme="dark"] .field,html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#212121!important;color:#FFFFFF!important;border-color:#303030!important}
+html[data-theme="dark"] .summary-card{background:#212121!important;color:#FFFFFF!important;border-color:#303030!important}
+html[data-theme="dark"] small,html[data-theme="dark"] .msg-meta small{color:#AAAAAA!important}
+html[data-theme="light"] body,html[data-theme="light"] #room,html[data-theme="light"] header,html[data-theme="light"] #side,html[data-theme="light"] aside,html[data-theme="light"] #send-form{background:#FFFFFF!important;color:#000000!important}
+html[data-theme="light"] #messages{background:#F4F4F5!important;color:#000000!important}
+html[data-theme="light"] .bubble,html[data-theme="light"] .msg:not(.own) .bubble,html[data-theme="light"] .msg-row:not(.mine) .bubble{background:#FFFFFF!important;color:#000000!important;border-color:#DADCE0!important}
+html[data-theme="light"] .msg.own .bubble,html[data-theme="light"] .msg-row.mine .bubble{background:#E1FFC7!important;color:#000000!important;border-color:#E1FFC7!important}
+html[data-theme="light"] .room-item.active{background:#3390EC!important;color:#FFFFFF!important}
+html[data-theme="light"] .field,html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#FFFFFF!important;color:#000000!important;border-color:#DADCE0!important}
+html[data-theme="light"] .summary-card{background:#FFFFFF!important;color:#000000!important;border-color:#DADCE0!important}
+html[data-theme="light"] small,html[data-theme="light"] .msg-meta small{color:#707579!important}
+@media(max-width:768px){
+ .msg-row{max-width:85%}
+ body.contacts-open #messages,body.contacts-open #send-form,body.contacts-open header,body.contacts-open #typing,body.contacts-open #pin-bar,body.contacts-open #messages-empty{display:none!important}
+ body.contacts-open #side{display:block!important;width:100%;max-height:none;height:100dvh}
+}
+
+/* 1.1.54 문자 기호 아이콘 교체 */
+.contacts-add .tg-icon,#template-save .tg-icon{filter:invert(1)!important}
