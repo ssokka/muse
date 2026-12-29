@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.26"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.27"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -130,3 +130,8 @@ class LogoutKoreanTest(unittest.TestCase):
         html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
         self.assertIn("logout-btn",html); self.assertIn("/api/logout",js)
         self.assertNotIn("골라 주세요",html)
+
+class ButtonStyleTest(unittest.TestCase):
+    def test_button_unify_official_icons(self):
+        css=(ROOT/"static/style.css").read_text(); js=(ROOT/"static/app.js").read_text()
+        self.assertIn("border-radius:999px",css); self.assertIn("BRAND_ICONS",js)

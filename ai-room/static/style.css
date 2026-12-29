@@ -466,3 +466,9 @@ header{display:flex;flex-direction:column;gap:4px}
 /* 1.1.25 라이트 테마 */
 html[data-theme="light"] body{background:#f5f6fa;color:#1c1e28}
 html[data-theme="light"] .login-card,html[data-theme="light"] .modal{background:#fff;color:#1c1e28}
+
+/* 1.1.27 버튼 통일 (텔레그램 웹 기준) */
+.btn{border-radius:999px;min-height:40px;padding:8px 16px;font-size:14px}
+.btn-ghost{min-height:36px;padding:6px 10px}
+.modal .btn{width:100%;margin-top:8px}
+#participants .btn,#room-list .btn{width:auto}
