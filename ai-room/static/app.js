@@ -5,7 +5,7 @@ let participants = [], allParticipants = [], lastDateKey = ""; // participants=�
 let channels = [], currentChannelId = null;
 let serverTyping = []; // 서버 입력 중 상태 [{participant_id,name,remaining_sec}]
 let replyTo = null, editingMessageId = null, pendingAttachments = [], lastChanged = 0; // 0.9.0
-const APP_VERSION = "1.1.28"; // 지금 화면 버전(새 버전 감지 기준)
+const APP_VERSION = "1.1.29"; // 지금 화면 버전(새 버전 감지 기준)
 
 if (!localStorage.getItem("ai-room-visited")) {
   $("pwa-hint").hidden = false;
@@ -588,6 +588,7 @@ async function loadChannels() {
     li.appendChild(name);
     if (c.pinned) { const pv = document.createElement("span"); pv.className = "room-item-preview"; pv.textContent = c.pinned.preview; li.appendChild(pv); }
     if (c.unread) { const b = document.createElement("span"); b.className = "unread-badge"; b.textContent = c.unread > 99 ? "99+" : c.unread; li.appendChild(b); }
+    li.addEventListener("contextmenu", (e) => { e.preventDefault(); showRoomMenu(c, e.clientX, e.clientY); });
     li.addEventListener("click", async () => {
       if (c.id === currentChannelId) return;
       saveDraft(); currentChannelId = c.id; resetMessages(); await loadChannels(); restoreDraft(); await poll();
@@ -965,7 +966,8 @@ async function runSearch() {
         body.append(document.createTextNode(m.body.slice(idx + q.length)));
       } else body.textContent = m.body;
       li.append(head, body);
-      li.addEventListener("click", async () => {
+      li.addEventListener("contextmenu", (e) => { e.preventDefault(); showRoomMenu(c, e.clientX, e.clientY); });
+    li.addEventListener("click", async () => {
         $("search-dialog").close();
         if (m.channel_id && m.channel_id !== currentChannelId) {
           saveDraft(); currentChannelId = m.channel_id; resetMessages(); await loadChannels(); restoreDraft(); await poll();
@@ -1532,7 +1534,7 @@ function showImageLarge(att) {
 
 $("participants-empty-manage")?.addEventListener("click", () => $("ai-manage-btn")?.click());
 
-// 1.1.28 참여자 패널·테마
+// 1.1.29 참여자 패널·테마
 $("participants-btn")?.addEventListener("click", () => {
   const head = document.querySelector(".participants-head");
   const body = document.querySelector(".participants-body");
@@ -1560,4 +1562,29 @@ $("theme-btn")?.addEventListener("click", () => {
 $("logout-btn")?.addEventListener("click", async () => {
   await api("/api/logout", {method: "POST", body: "{}"}).catch(() => {});
   location.reload();
+});
+
+function showRoomMenu(c, x, y) {
+  const menu = $("room-menu"); menu.innerHTML = ""; menu.hidden = false;
+  menu.style.left = x + "px"; menu.style.top = y + "px";
+  const items = [["📂","방 열기", async () => { currentChannelId = c.id; resetMessages(); await loadChannels(); await poll(); }],
+    ["●","읽지 않음으로 표시", () => {}], ["📌","고정", () => {}], ["🔕","알림 끄기", () => {}]];
+  if (me && me.role === "owner") items.push(["🗑","방 삭제", async () => {
+    if (await floatingConfirm("방 삭제", `'${c.name}' 방을 삭제할까요?`)) {
+      await api(`/api/channels/${c.id}`, {method: "DELETE"}); await loadChannels(); await poll();
+    }
+  }]);
+  for (const [icon, label, fn] of items) {
+    const b = document.createElement("button"); b.type = "button";
+    b.className = "room-menu-item" + (label === "방 삭제" ? " danger" : "");
+    b.textContent = icon + " " + label;
+    b.addEventListener("click", async () => { menu.hidden = true; await fn(); });
+    menu.appendChild(b);
+  }
+}
+document.addEventListener("click", (e) => { if (!$("room-menu")?.contains(e.target)) $("room-menu").hidden = true; });
+$("room-search")?.addEventListener("input", (e) => {
+  const q = e.target.value.trim();
+  for (const li of document.querySelectorAll(".room-item"))
+    li.hidden = q && !li.textContent.includes(q);
 });

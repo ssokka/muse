@@ -481,3 +481,11 @@ html[data-theme="light"] .msg.own .bubble{background:#effdde}
 html[data-theme="light"] .msg:not(.own) .bubble{background:#fff}
 #send-form{border-radius:999px}
 header{backdrop-filter:blur(8px)}
+
+/* 1.1.29 방 목록 검색·메뉴 */
+#room-menu{position:fixed;z-index:50;display:flex;flex-direction:column;background:#17212b;border-radius:10px;padding:6px;box-shadow:0 4px 20px rgba(0,0,0,.4)}
+#room-menu[hidden]{display:none}
+.room-menu-item{background:none;border:0;color:inherit;text-align:left;padding:8px 12px;border-radius:6px;cursor:pointer}
+.room-menu-item:hover{background:rgba(255,255,255,.08)}
+.room-menu-item.danger{color:#f06a6a}
+.room-item.active{background:#2b5278}

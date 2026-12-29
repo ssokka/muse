@@ -13,7 +13,7 @@ class T(unittest.TestCase):
         self.assertIn("side-divider",html); self.assertIn("status-divider",html)
         self.assertIn("dividerBehavior",js); self.assertIn("panel-divider",css)
         self.assertIn("participant-dialog",html); self.assertIn("participant-close",html)
-        self.assertIn('VERSION = "1.1.28"',(ROOT/"app.py").read_text())
+        self.assertIn('VERSION = "1.1.29"',(ROOT/"app.py").read_text())
 if __name__=="__main__": unittest.main()
 
 class LoginTest(unittest.TestCase):
@@ -140,3 +140,8 @@ class TelegramPolishTest(unittest.TestCase):
     def test_telegram_bubble(self):
         css=(ROOT/"static/style.css").read_text()
         self.assertIn("#2b5278",css)
+
+class RoomMenuTest(unittest.TestCase):
+    def test_room_menu_search(self):
+        html=(ROOT/"static/index.html").read_text(); js=(ROOT/"static/app.js").read_text()
+        self.assertIn("room-search",html); self.assertIn("showRoomMenu",js); self.assertIn("방 삭제",js)
