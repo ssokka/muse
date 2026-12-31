@@ -12,3 +12,5 @@
 - 참고(기존 상태판): https://raw.githubusercontent.com/ssokka/muse/main/ai-room/STATUS.md
 
 **갱신 규칙**: 큰 결정·버전 배포 시 담당자(팀장뮤즈 또는 피클)가 해당 프로젝트 파일만 짧게 갱신한다.
+- 인수인계 양식: [context/HANDOFF.md](https://github.com/ssokka/muse/blob/main/context/HANDOFF.md)
+- 작업 테이블: [context/tasks.md](https://github.com/ssokka/muse/blob/main/context/tasks.md)

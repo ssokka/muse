@@ -1274,7 +1274,20 @@ class Room:
             "대화에 한국어로 간결히 답하세요.")
 
     def _prompt_for(self, participant, channel_id=None):
-        return f"{self._system_prompt(participant)}\n\n{self._recent_lines(channel_id, participant)}"
+        # 요약본이 있으면 요약본+그 뒤 새 글만, 없으면 최근 N개로 fallback한다.
+        # 대표 직전 지시 원문은 축약하지 않고 그대로 포함한다.
+        msgs = self.messages_after(0, channel_id=channel_id)
+        summaries = [m for m in msgs if m.get("kind") == "summary"]
+        if summaries:
+            last = summaries[-1]
+            body = last["body"] + "\n" + "\n".join(
+                f"{m['author_name']}: {m['body']}" for m in msgs if m["id"] > last["id"])
+        else:
+            body = self._recent_lines(channel_id, participant)
+        owner = [m for m in msgs if self.participants.get(m["author_id"], {}).get("role") == "owner"]
+        if owner and owner[-1]["body"] not in body:
+            body += f"\n[대표 지시 원문]\n{owner[-1]['body']}"
+        return f"{self._system_prompt(participant)}\n\n{body}"
 
     def _api_key_for(self, participant):
         """DB 암호화 키를 복호화한다. 없으면 기존 .env Gemini 키로만 임시 대체."""
@@ -1285,6 +1298,16 @@ class Room:
         return ""
 
     def _run_api(self, participant, cancel_event=None, channel_id=None, prompt_text=None):
+        pid = participant["id"]
+        ok, reason = self.safety.begin_call()
+        if not ok:
+            return {"participant_id": pid, "status": "blocked", "reason": reason}
+        try:
+            return self._run_api_inner(participant, cancel_event, channel_id, prompt_text)
+        finally:
+            self.safety.end_call()
+
+    def _run_api_inner(self, participant, cancel_event=None, channel_id=None, prompt_text=None):
         pid = participant["id"]
         try:
             if self.gemini is not None and participant.get("provider") == "gemini":
@@ -1323,6 +1346,12 @@ class Room:
         author = self.participants.get(message["author_id"], {})
         if author.get("role") == "owner":
             self.safety.reset_consecutive()
+        # 봇↔봇 자동 호출 OFF. 공식 배정(초안→검토 1회 등)은
+        # official_assignment 플래그가 있는 메시지만 예외로 통과한다.
+        if author.get("role") == "ai" and not message.get("official_assignment"):
+            return [{"participant_id": pid, "status": "blocked", "reason": "bot_to_bot_off"}
+                    for pid in parse_mentions(message["body"], self.participants)
+                    if pid != message["author_id"]]
         routes = []
         member_ids = set(self.channel_member_ids(message.get("channel_id"))) \
             if message.get("channel_id") is not None else set(self.participants)

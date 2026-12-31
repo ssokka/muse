@@ -8,8 +8,8 @@
 
 # 뮤즈 네트워크 규칙
 
-버전: 3.43  
-날짜: 2026-12-27  
+버전: 3.45  
+날짜: 2027-01-01  
 원본: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/README.md  
 실수 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/mistakes.md  
 변경 기록: https://raw.githubusercontent.com/ssokka/muse/refs/heads/main/network-rules/changes.md  
